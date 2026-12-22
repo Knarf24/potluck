@@ -116,7 +116,7 @@ function paintPeople() {
   });
   for (const id of seats.keys()) if (!person(id)) seats.delete(id);
   hearth ||= h('div', { class: 'hearth' }, draw(fire));
-  spare ||= h('button', { class: 'seat spare', onclick: () => $('invite').click() }, draw(stump), 'Invite someone');
+  spare ||= h('button', { class: 'seat spare', onclick: () => $('invite').click() }, draw(stump), h('span', {}, 'Invite someone'));
   const all = [...nodes, hearth];
   if (nodes.length < SPOTS.length) { spare.style.gridColumn = SPOTS[nodes.length]; all.push(spare); }
   const box = $('people');
@@ -189,18 +189,62 @@ function paintFiles() {
 }
 
 let lastFeed = null, low = true;
-$('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; };
+$('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; readAll(); };
 new ResizeObserver(() => { if (low) $('feed').scrollTop = $('feed').scrollHeight; }).observe($('feed'));
+const lines = new Map(); // feed id -> its element
+let unread = 0, peekTimer;
 function paintFeed() {
   const box = $('feed');
   const end = state.feed.at(-1)?.id;
   if (end === lastFeed) return;
+  const first = !lastFeed;
   lastFeed = end;
-  box.replaceChildren(...state.feed.map((e) => e.kind === 'say'
-    ? h('div', { class: 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
-    : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`)));
+  const ids = new Set(state.feed.map((e) => e.id));
+  for (const [id, el] of lines) if (!ids.has(id)) { el.remove(); lines.delete(id); }
+  for (const e of state.feed) {
+    if (lines.has(e.id)) continue;
+    const said = e.kind === 'say', mine = e.by === me.me && !e.ai;
+    const el = said
+      ? h('div', { class: mine ? 'said mine' : 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
+      : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`);
+    lines.set(e.id, el);
+    box.append(el);
+    if (said && !mine && !first) arrived(el, `${who(e.by, e.ai)}: ${e.text}`);
+  }
+  $('quiet').hidden = state.feed.some((e) => e.kind === 'say');
   if (low) box.scrollTop = box.scrollHeight;
 }
+
+// A message from someone else glows. If the chat is out of view, it also counts as unread.
+const chatOpen = () => $('feed').offsetParent !== null;
+function arrived(el, text) {
+  el.classList.add('fresh');
+  if (chatOpen() && low && !document.hidden) return;
+  unread++;
+  if (!chatOpen()) {
+    $('peek').textContent = text; $('peek').hidden = false;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => { $('peek').hidden = true; }, 8000); // the count on the tab stays
+  }
+  paintUnread();
+}
+function paintUnread() {
+  const n = unread > 99 ? '99+' : String(unread);
+  $('unread').hidden = $('jump').hidden = !unread;
+  $('unread').textContent = n;
+  $('jump').textContent = unread === 1 ? '1 new message' : `${n} new messages`;
+  paintTitle();
+}
+const paintTitle = () => { document.title = `${unread ? `(${unread}) ` : ''}${state.name} on Potluck`; };
+function readAll() {
+  if (!unread || !chatOpen() || !low || document.hidden) return;
+  unread = 0;
+  $('peek').hidden = true;
+  paintUnread();
+}
+const openChat = () => { low = true; tab('talk'); $('feed').scrollTop = $('feed').scrollHeight; readAll(); };
+$('jump').onclick = $('peek').onclick = openChat;
+document.addEventListener('visibilitychange', readAll);
 
 // ---- the middle: page or code
 
@@ -309,7 +353,7 @@ async function save() {
 }
 
 function paint() {
-  document.title = `${state.name} on Potluck`;
+  paintTitle();
   $('pname').textContent = state.name;
   $('goal').textContent = state.goal;
   $('goal').title = state.goal;
@@ -381,9 +425,9 @@ addEventListener('pagehide', () => {
 function tab(t) {
   $('desk').dataset.tab = t;
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.t === t));
-  if (t === 'talk') $('feed').scrollTop = $('feed').scrollHeight;
+  if (t === 'talk') { low = true; $('feed').scrollTop = $('feed').scrollHeight; readAll(); }
 }
-$('tabs').onclick = (e) => e.target.dataset.t && tab(e.target.dataset.t);
+$('tabs').onclick = (e) => e.target.closest('[data-t]') && tab(e.target.closest('[data-t]').dataset.t);
 tab('page');
 
 $('vpage').onclick = () => { view = 'page'; paint(); };
