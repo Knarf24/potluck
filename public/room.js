@@ -106,9 +106,9 @@ function paintPeople() {
     const busy = state.tasks.some((t) => t.status === 'doing' && t.who === m.id && t.ai);
     const tools = m.ai?.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ');
     const s = seatFor(m);
-    s.name.textContent = mine ? `${m.name} (you)` : m.name;
+    s.name.textContent = mine ? 'You' : m.name;
     s.name.title = m.name;
-    s.note.textContent = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : tools ? `${busy ? 'working' : ''} with ${tools}`.trim() : 'no AI yet';
+    s.note.textContent = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : tools ? busy ? `${tools} working` : `with ${tools}` : 'no AI yet';
     s.el.className = `seat${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}${showing ? ' onvideo' : ''}${busy ? ' busy' : ''}`;
     s.el.style.gridColumn = SPOTS[i];
     if (!v) s.lamp.replaceChildren(); else if (s.lamp.firstChild !== v) { s.lamp.replaceChildren(v); v.play().catch(() => {}); }

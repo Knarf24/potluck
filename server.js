@@ -7,7 +7,7 @@ import { createApp } from './lib/app.js';
 import { storeFromEnv } from './lib/store.js';
 
 const pub = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
 
 export function start(port = 3000, store = storeFromEnv()) {
   const app = createApp(store);
