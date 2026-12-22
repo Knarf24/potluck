@@ -18,7 +18,7 @@ export function openCredits(dlg, { me, act, getState }) {
         const name = m.ai?.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ') || 'an AI';
         const box = editing && mine && h('textarea', { class: 'field', rows: 3, maxlength: 300, 'aria-label': 'Your part in the project' });
         if (box) box.value = p.part;
-        return h('li', { 'data-c': m.color }, draw(camper(m.color)), h('div', {},
+        return h('li', { 'data-c': m.color }, draw(camper(m.avatar)), h('div', {},
           h('div', { class: 'dhead' }, h('h3', {}, mine ? `${m.name} (you)` : m.name), h('b', { class: 'share' }, `${p.share}%`)),
           h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { class: 'own', style: `width:${c.total ? (100 * own) / c.total : 0}%` }), h('i', { class: 'ai', style: `width:${c.total ? (100 * ai) / c.total : 0}%` })),
           h('p', { class: 'hint' }, h('i', { class: 'dot own' }), `By hand: ${work(p.own)}. `, h('i', { class: 'dot ai' }), `With ${name}: ${work(p.ai)}.`),
@@ -103,6 +103,9 @@ export function openFinish(dlg, ctx) {
         text.links.map((l, i) => row(i || !link ? 'Try it out, code' : 'Try it out', l)),
         s.links.video && row('Video demo link', s.links.video),
         saved('devpost', 'Paste your Devpost link', 'https://devpost.com/software/…')),
+      step('Celebrate', false,
+        h('p', {}, 'Look back at what you built, and open a reward card for each person.'),
+        h('div', {}, h('button', { class: 'btn small main', onclick: () => open('recap') }, 'Open the reward cards'))),
       h('p', { class: 'hint' }, 'The video and Devpost links also show at the bottom of your public page.')));
   };
   paint();

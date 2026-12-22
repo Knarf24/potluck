@@ -39,6 +39,8 @@ Anyone in the room can send the project to their own GitHub. Their browser talks
 
 Team credits count finished tasks and file changes for each person, with their AI's work shown separately. Saving the same file again within 10 minutes counts once. The count can't see talking, planning or design, so each person can write their own part. Names appear on the public page only if the team turns that on.
 
+Everyone picks one of 12 animals as their avatar. At the end, each person gets a reward card with a camp name such as The Night Gardener. `lib/recap.js` works the name out from what they did and when, and the card says why. No two people on a team get the same name, and people who mostly planned or talked get one for that. Cards are made in the browser and stay there unless someone downloads them.
+
 Finish collects the last steps: credits, the public page, a video and a Devpost post. Devpost has no public way to receive a project from another site, so Potluck prepares the text to copy.
 
 ## Sound on calls
