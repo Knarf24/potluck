@@ -2,6 +2,7 @@ import { $, h, toast, copy, ago, zip } from './ui.js';
 import { buildPage, resolve } from './preview.js';
 import { Call } from './call.js';
 import { openConnect } from './connect.js';
+import { tidyName, isMedia, shrink } from './files.js';
 import { camper, draw, fire, stump } from './art.js';
 
 const room = location.pathname.split('/')[2];
@@ -318,18 +319,19 @@ async function read(path) {
   if (!f) return null;
   const hit = cache.get(path);
   if (hit?.version === f.v) return hit.content;
-  const got = await raw('read', { path });
+  // Pictures and sounds come from file storage, as bytes. Only a download needs those.
+  const got = f.url ? { version: f.v, content: new Uint8Array(await (await fetch(f.url)).arrayBuffer()) } : await raw('read', { path });
   cache.set(path, got);
   return got.content;
 }
 
 let shown = '', building = 0;
 async function paintPage() {
-  const print = page + JSON.stringify(Object.entries(state.files).filter(([p]) => /\.(html?|css|m?js|svg)$/i.test(p)).map(([p, f]) => [p, f.v]));
+  const print = page + JSON.stringify(Object.entries(state.files).filter(([p, f]) => f.url || /\.(html?|css|m?js|svg|json|csv|txt)$/i.test(p)).map(([p, f]) => [p, f.v]));
   if (print === shown) return;
   const turn = ++building;
   try {
-    const html = await buildPage(page, read);
+    const html = await buildPage(page, read, Object.fromEntries(Object.entries(state.files).map(([p, f]) => [p, f.url ? new URL(f.url, location.origin).href : null])));
     if (turn !== building) return;
     shown = print;
     $('frame').srcdoc = html;
@@ -344,10 +346,12 @@ function paintStage() {
   $('vpage').setAttribute('aria-pressed', String(!code));
   $('vcode').setAttribute('aria-pressed', String(Boolean(code)));
   $('stagetitle').textContent = code ? open : has ? (page === 'index.html' ? 'Live page' : page) : '';
-  $('code').hidden = !code;
+  const media = code && state.files[open]?.url;
+  $('code').hidden = !code || Boolean(media);
+  $('media').hidden = !media;
   $('frame').hidden = Boolean(code) || !has;
   $('start').hidden = Boolean(code) || has;
-  $('save').hidden = !code;
+  $('save').hidden = !code || Boolean(media);
   $('save').disabled = !draft;
   $('del').hidden = !code || !state.files[open];
   $('undo').hidden = !code || !(state.files[open]?.older > 0) || Boolean(draft);
@@ -359,7 +363,20 @@ function paintStage() {
       h('button', { class: 'btn main', onclick: () => $('bring').click() }, 'Bring your AI'),
       h('button', { class: 'link', onclick: () => newFile('index.html') }, 'Or write index.html yourself'));
   }
-  if (code) paintCode();
+  if (media) paintMedia(open, state.files[open]); else { $('media').replaceChildren(); if (code) paintCode(); }
+}
+
+function paintMedia(path, f) {
+  $('clash').hidden = true;
+  const box = $('media'), src = new URL(f.url, location.origin).href;
+  if (box.firstChild && box.dataset.src === src) return;
+  box.dataset.src = src;
+  const kind = /\.(mp3|wav|ogg|m4a)$/i.test(path) ? 'audio' : /\.(mp4|webm)$/i.test(path) ? 'video' : 'img';
+  const line = kind === 'img' ? `<img src="${path}" alt="">` : `<${kind} src="${path}" controls></${kind}>`;
+  box.replaceChildren(
+    h(kind, { src, ...(kind === 'img' ? { alt: path } : { controls: true }) }),
+    h('p', {}, `${f.size < 1e6 ? `${Math.ceil(f.size / 1000)} KB` : `${(f.size / 1e6).toFixed(1)} MB`}. Ask your AI to use it by its name, or put this in a page:`),
+    h('div', { class: 'copy' }, h('code', {}, line), h('button', { class: 'btn small', onclick: () => copy(line) }, 'Copy')));
 }
 
 async function paintCode() {
@@ -522,18 +539,44 @@ $('newfile').onclick = () => {
   dlg.showModal();
 };
 $('upload').onclick = () => $('picker').click();
-$('picker').onchange = async (e) => {
-  let n = 0;
-  for (const f of [...e.target.files]) {
-    if (f.size > 200000) { toast(`${f.name} is over 200 KB, so it was skipped.`); continue; }
-    const text = await f.text();
-    if (text.includes('\0')) { toast(`${f.name} is not a text file, so it was skipped.`); continue; }
-    if (state.files[f.name] && !confirm(`Replace ${f.name}?`)) continue;
-    if (await act('write', { path: f.name, content: text, base: state.files[f.name]?.v ?? 0 })) n++;
+async function addFiles(list) {
+  let n = 0, last = null;
+  for (let f of list) {
+    try {
+      const wasImage = f.type.startsWith('image/');
+      if (wasImage) f = await shrink(f);
+      const path = tidyName(f.name);
+      if (!isMedia(path)) {
+        if (wasImage && !/\.svg$/i.test(path)) { toast(`${f.name} is a kind of picture browsers can’t show. Save it as JPG or PNG first.`); continue; }
+        if (f.size > 200000) { toast(`${f.name} is over 200 KB, so it was skipped.`); continue; }
+      } else if (f.size > 4e6) { toast(`${f.name} is over 4 MB, so it was skipped.`); continue; }
+      const text = isMedia(path) ? null : await f.text();
+      if (text?.includes('\0')) { toast(`Potluck can’t keep ${f.name}. It takes text files, pictures, sounds and short videos.`); continue; }
+      if (state.files[path] && !confirm(`Replace ${path}?`)) continue;
+      const base = state.files[path]?.v ?? 0;
+      if (text === null) {
+        toast(`Uploading ${path}`);
+        const r = await fetch(`/api/upload?${new URLSearchParams({ room, me: me.me, path, base })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${me.token}` }, body: f });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { toast(d.error || 'The upload did not finish. Try again.'); continue; }
+      } else if (!(await act('write', { path, content: text, base }))) continue;
+      n++; last = path;
+    } catch { toast(`${f.name} did not upload. Try again.`); }
   }
-  e.target.value = '';
-  if (n) toast(n === 1 ? 'File uploaded' : `${n} files uploaded`);
-};
+  if (!n) return;
+  await sync();
+  toast(n === 1 ? `Added ${last}` : `Added ${n} files`);
+}
+$('picker').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; await addFiles(list); };
+// Files can also be dropped anywhere on the room.
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); document.body.classList.add('dropping'); } });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+addEventListener('drop', (e) => {
+  document.body.classList.remove('dropping');
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault();
+  if (me && state) addFiles([...e.dataTransfer.files]);
+});
 $('zip').onclick = async () => {
   const names = Object.keys(state.files);
   if (!names.length) return toast('There are no files to download yet.');

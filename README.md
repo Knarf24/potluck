@@ -34,8 +34,8 @@ Each open room keeps one connection to the server. The server listens to Redis o
 
 ## Limits
 
-- 6 people, 100 text files, 200 KB per file. A room nobody opens for 30 days is deleted.
-- The live page is for plain HTML, CSS and JavaScript. Other files can be written and downloaded, but not run.
+- 6 people and 100 files. A text file can be 200 KB. A picture, sound or video can be 4 MB, and a room holds 40 MB of them. A room nobody opens for 30 days is deleted.
+- The live page is for plain HTML, CSS and JavaScript. Pages, scripts and styles can use pictures, sounds and data files by their name. Other files can be written and downloaded, but not run.
 - Calls connect browsers directly. Some strict school or office networks block that, and there is no relay server yet.
 - ChatGPT's support for custom tools depends on the plan.
 
@@ -50,4 +50,6 @@ Open http://localhost:3000. Rooms are kept in memory and disappear when you stop
 
 ## Put it online
 
-Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs.
+Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs to start.
+
+For pictures and sounds, also create a public Blob store in the Storage tab and connect it to the project. Potluck stops accepting uploads before the free plan's monthly limits. Once a day it deletes the files of rooms that are gone.
