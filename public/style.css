@@ -247,8 +247,9 @@ label.tick { display: flex; gap: 10px; align-items: start; cursor: pointer; }
   .sign h1 { font-size: 26px; -webkit-line-clamp: 1; }
   .sign p { font-size: 15px; margin: 0; -webkit-line-clamp: 1; }
   .acts { width: 100%; }
-  .acts { gap: 5px; }
+  .acts { gap: 5px; flex-wrap: wrap; }
   .lantern { flex: 1 1 0; min-width: 0; padding: 4px 3px; justify-content: center; font-size: 14px; border-radius: 12px; }
+  .oncall .lantern { flex-basis: 23%; min-height: 40px; }
   .desk { grid-template-columns: minmax(0, 1fr); padding: 0 12px; }
   .pane { display: none; }
   .desk[data-tab=page] .mid, .desk[data-tab=list] .left, .desk[data-tab=talk] .right { display: flex; }
