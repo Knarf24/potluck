@@ -22,7 +22,7 @@ const tools = {
     row(JSON.stringify({ mcpServers: { potluck: { url: base, headers: { Authorization: `Bearer ${key}` } } } }, null, 2))],
 };
 
-export function openConnect({ room, act, getMe }) {
+export function openConnect({ room, site, act, getMe }) {
   const slot = `potluck:${room}:key`;
   const dlg = $('dlg');
   let pick = 'Claude';
@@ -47,7 +47,7 @@ export function openConnect({ room, act, getMe }) {
         h('div', {}, h('button', { class: 'btn main', onclick: async () => { const r = await act('newKey'); if (r) { localStorage.setItem(slot, r.key); paint(); } } }, 'Make my key'))));
       return;
     }
-    const base = `${location.origin}/mcp`;
+    const base = `${site}/mcp`;
     dlg.replaceChildren(h('div', { class: 'dbody' }, head,
       h('div', { class: 'pick', role: 'group', 'aria-label': 'Which AI do you use?' }, Object.keys(tools).map((t) =>
         h('button', { class: 'btn small', 'aria-pressed': String(t === pick), onclick: () => { pick = t; paint(); } }, t))),

@@ -354,11 +354,11 @@ $('zip').onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   } catch { toast('The download did not finish. Try again.'); }
 };
-$('bring').onclick = () => { paintConnect = openConnect({ room, act: async (...a) => { const r = await act(...a); await sync(); return r; }, getMe: () => person(me.me) }); };
+$('bring').onclick = () => { paintConnect = openConnect({ room, site: state.site || location.origin, act: async (...a) => { const r = await act(...a); await sync(); return r; }, getMe: () => person(me.me) }); };
 $('invite').onclick = () => {
   const dlg = $('dlg');
   const paintIt = () => {
-    const link = `${location.origin}/r/${room}#join=${state.invite}`;
+    const link = `${state.site || location.origin}/r/${room}#join=${state.invite}`;
     dlg.replaceChildren(h('div', { class: 'dbody' },
       h('div', { class: 'dhead' }, h('h2', {}, 'Invite someone'), h('button', { class: 'btn small', onclick: () => dlg.close() }, 'Close')),
       h('p', {}, 'Anyone with this link can join, see everything and change it. A room holds 6 people.'),

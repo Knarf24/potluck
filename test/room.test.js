@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { start } from '../server.js';
 import { MemoryStore, RedisStore, storeFromEnv } from '../lib/store.js';
 import { cleanPath } from '../lib/rooms.js';
+import { siteFromEnv } from '../lib/app.js';
 import { toolName } from '../lib/mcp.js';
 import { restShim } from './shim.js';
 
@@ -128,4 +129,10 @@ test('AI tools are named from what they call themselves', () => {
 
 test('a hosted site without storage says so instead of losing rooms', () => {
   assert.equal(storeFromEnv({ VERCEL: '1' }), null);
+});
+
+test('shared links use the main address of the hosted site', () => {
+  assert.equal(siteFromEnv({ VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'example.com' }), 'https://example.com');
+  assert.equal(siteFromEnv({ VERCEL_ENV: 'preview', VERCEL_PROJECT_PRODUCTION_URL: 'example.com' }), null);
+  assert.equal(siteFromEnv({}), null);
 });
