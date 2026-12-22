@@ -5,44 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Potluck: build together, each with your own AI</title>
 <meta name="description" content="A shared room where two or more people build one project together. Everyone brings their own AI tool: Claude, ChatGPT, Codex or Cursor.">
-<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#141a4a">
+<link rel="icon" href="/art/icon.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="front">
-<header>Potluck</header>
 <main>
-  <section class="table cloth">
-    <div class="menu">
-      <h1>Build it together. Everyone brings their own AI.</h1>
-      <p>Open a room, send a friend the link and work on one project at the same time. Your Claude, their Cursor, the same files. Each of you uses the plan you already pay for.</p>
-      <div class="dishes" aria-hidden="true">
-        <div class="dish" data-c="tomato"><div class="plate"><div class="food">A</div></div><div class="tape">Ada<small>brings Claude</small></div></div>
-        <div class="dish" data-c="mustard"><div class="plate"><div class="food">B</div></div><div class="tape">Bo<small>brings Cursor</small></div></div>
-        <div class="dish" data-c="green"><div class="plate"><div class="food">C</div></div><div class="tape">Cy<small>brings Codex</small></div></div>
+  <section class="hero">
+    <img class="scene" src="/art/night.webp" alt="">
+    <div class="heat"></div>
+    <img class="tent-art" src="/art/tent.webp" alt="">
+    <div class="top2">
+      <div class="say">
+        <p class="logo">Potluck</p>
+        <h1>Build it together. Everyone brings their own AI.</h1>
+        <p class="lead">Open a room, send a friend the link and work on one project at the same time. Your Claude, their Cursor, the same files. Each of you uses the plan you already pay for.</p>
+      </div>
+      <div class="hang">
+        <form class="card sheet" id="make">
+          <h2>Open a room</h2>
+          <label>Your name<input class="field" name="you" maxlength="30" required autocomplete="given-name"></label>
+          <label>What are you building?<input class="field" name="name" maxlength="60" required placeholder="Bake sale website"></label>
+          <label>What should it do? (optional)<textarea class="field" name="goal" maxlength="500" rows="3" placeholder="Show the menu and prices, and let people pre-order."></textarea></label>
+          <p class="error" role="alert" hidden></p>
+          <button class="btn main">Open the room</button>
+        </form>
       </div>
     </div>
-    <form class="card" id="make">
-      <h2>Open a room</h2>
-      <label>Your name<input class="field" name="you" maxlength="30" required autocomplete="given-name"></label>
-      <label>What are you building?<input class="field" name="name" maxlength="60" required placeholder="Bake sale website"></label>
-      <label>What should it do? (optional)<textarea class="field" name="goal" maxlength="500" rows="3" placeholder="Show the menu and prices, and let people pre-order."></textarea></label>
-      <p class="error" role="alert" hidden></p>
-      <button class="btn main">Open the room</button>
-    </form>
+    <div class="circle" aria-hidden="true">
+      <div class="seat" data-draw="stump"><p><b>You</b> bring yours</p></div>
+      <div class="seat" data-c="tomato" data-draw="tomato"><p><b>Ada</b> brings Claude</p></div>
+      <div class="hearth" data-draw="fire"></div>
+      <div class="seat" data-c="mustard" data-draw="mustard"><p><b>Bo</b> brings Cursor</p></div>
+      <div class="seat" data-c="blue" data-draw="blue"><p><b>Cy</b> brings Codex</p></div>
+    </div>
   </section>
-  <ol class="steps">
-    <li><h2>Send the link</h2><p>Your partner opens it, types a name and is in. Nobody makes an account.</p></li>
-    <li><h2>Bring your AI</h2><p>Each person adds the room to the AI tool they already use. The room gives you the steps to copy.</p></li>
-    <li><h2>Build and talk</h2><p>Start a call, split up the tasks and watch the page change as both AIs work on it.</p></li>
-  </ol>
-  <section class="fine">
-    <h2>What Potluck can and cannot see</h2>
-    <p>Your AI runs in its own app and signs in there. Potluck never asks for your AI password or key, and it does not pay for or limit what your AI does.</p>
-    <p>Files, tasks and messages are stored so everyone in the room can see them. A room nobody opens for 30 days is deleted. Calls go directly between browsers and are not recorded.</p>
-    <p>Your AI will read what other people put in the room, so only share a room with people you trust.</p>
+  <section class="dawn">
+    <img class="scene" src="/art/dawn.webp" alt="" loading="lazy">
+    <ol class="steps">
+      <li data-c="tomato" data-draw="tomato"><div><h2>Send the link</h2><p>Your partner opens it, types a name and is in. Nobody makes an account.</p></div></li>
+      <li data-c="mustard" data-draw="mustard"><div><h2>Bring your AI</h2><p>Each person adds the room to the AI tool they already use. The room gives you the steps to copy.</p></div></li>
+      <li data-c="blue" data-draw="blue"><div><h2>Build and talk</h2><p>Start a call, split up the tasks and watch the page change as both AIs work on it.</p></div></li>
+    </ol>
+    <div class="fine sheet">
+      <h2>What Potluck can and cannot see</h2>
+      <p>Your AI runs in its own app and signs in there. Potluck never asks for your AI password or key, and it does not pay for or limit what your AI does.</p>
+      <p>Files, tasks and messages are stored so everyone in the room can see them. A room nobody opens for 30 days is deleted. Calls go directly between browsers and are not recorded.</p>
+      <p>Your AI will read what other people put in the room, so only share a room with people you trust.</p>
+    </div>
   </section>
 </main>
 <script type="module">
+import '/art.js';
+
 const form = document.getElementById('make');
 form.addEventListener('submit', async (e) => {
   e.preventDefault();

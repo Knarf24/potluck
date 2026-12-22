@@ -2,6 +2,7 @@ import { $, h, toast, copy, ago, zip } from './ui.js';
 import { buildPage, resolve } from './preview.js';
 import { Call } from './call.js';
 import { openConnect } from './connect.js';
+import { camper, draw, fire, stump } from './art.js';
 
 const room = location.pathname.split('/')[2];
 const slot = `potluck:${room}`;
@@ -79,21 +80,47 @@ function videoFor(id, stream, muted) {
   return v;
 }
 
+// Everyone keeps the same element, so a camper does not jump each time the room is redrawn.
+// The first people sit closest to the fire, then outwards: 3 seats on each side.
+const seats = new Map(), SPOTS = [3, 5, 2, 6, 1, 7];
+let hearth, spare;
+function seatFor(m) {
+  let s = seats.get(m.id);
+  if (!s) {
+    const lamp = h('div', { class: 'lamp' }), name = h('b'), note = h('span');
+    s = { lamp, name, note, el: h('div', { class: 'seat', 'data-c': m.color }, lamp, draw(camper(m.color)), h('p', {}, name, note)) };
+    seats.set(m.id, s);
+  }
+  return s;
+}
+
 function paintPeople() {
-  const nodes = state.members.map((m) => {
+  const nodes = state.members.map((m, i) => {
     const mine = m.id === me.me;
     const peer = call.peers.get(m.id);
     const inCall = mine ? call.on : peer ? peer.pc.connectionState === 'connected' : !call.on && here[m.id] === 'call';
     const stream = mine ? (call.camera ? call.stream : null) : peer?.stream;
-    const showing = stream?.getVideoTracks().length && (mine || peer.camera);
+    const showing = Boolean(stream?.getVideoTracks().length && (mine || peer.camera));
+    // The video element also carries the sound, so it stays in place when the camera is off.
     const v = stream && videoFor(m.id, stream, mine || call.silent);
-    if (v) v.style.opacity = showing ? 1 : 0;
-    const note = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : m.ai?.tools.length ? `with ${m.ai.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ')}` : 'no AI yet';
-    return h('div', { class: `dish${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}`, 'data-c': m.color },
-      h('div', { class: 'plate' }, h('div', { class: 'food', 'aria-hidden': 'true' }, m.name[0].toUpperCase()), v),
-      h('div', { class: 'tape' }, mine ? `${m.name} (you)` : m.name, h('small', {}, note)));
+    const busy = state.tasks.some((t) => t.status === 'doing' && t.who === m.id && t.ai);
+    const tools = m.ai?.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ');
+    const s = seatFor(m);
+    s.name.textContent = mine ? 'You' : m.name;
+    s.name.title = m.name;
+    s.note.textContent = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : tools ? busy ? `${tools} working` : `with ${tools}` : 'no AI yet';
+    s.el.className = `seat${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}${showing ? ' onvideo' : ''}${busy ? ' busy' : ''}`;
+    s.el.style.gridColumn = SPOTS[i];
+    if (!v) s.lamp.replaceChildren(); else if (s.lamp.firstChild !== v) { s.lamp.replaceChildren(v); v.play().catch(() => {}); }
+    return s.el;
   });
-  $('people').replaceChildren(...nodes);
+  for (const id of seats.keys()) if (!person(id)) seats.delete(id);
+  hearth ||= h('div', { class: 'hearth' }, draw(fire));
+  spare ||= h('button', { class: 'seat spare', onclick: () => $('invite').click() }, draw(stump), h('span', {}, 'Invite someone'));
+  const all = [...nodes, hearth];
+  if (nodes.length < SPOTS.length) { spare.style.gridColumn = SPOTS[nodes.length]; all.push(spare); }
+  const box = $('people');
+  if (all.length !== box.children.length || all.some((n, i) => box.children[i] !== n)) box.replaceChildren(...all);
   for (const id of videos.keys()) if (id !== me.me && !call.peers.has(id)) videos.delete(id);
   document.body.classList.toggle('oncall', call.on);
   const others = state.members.some((m) => m.id !== me.me && here[m.id] === 'call');
@@ -130,6 +157,19 @@ function paintBar() {
 
 // ---- tasks, files, talk
 
+// The fire grows with the share of tasks that are finished, and flares when one is.
+let burned = null;
+function paintFire() {
+  const done = state.tasks.filter((t) => t.status === 'done').length;
+  $('room').style.setProperty('--heat', (0.55 + (state.tasks.length ? 0.6 * done / state.tasks.length : 0)).toFixed(2));
+  if (burned !== null && done > burned) {
+    $('room').classList.remove('flare');
+    void $('room').offsetWidth; // start the flare again if one is still running
+    $('room').classList.add('flare');
+  }
+  burned = done;
+}
+
 function paintTasks() {
   $('tasks').replaceChildren(...(state.tasks.length ? state.tasks.map((t) => h('li', { class: `task ${t.status}` },
     h('input', { type: 'checkbox', 'aria-label': `Finished: ${t.title}`, checked: t.status === 'done', onchange: (e) => act('updateTask', { task: t.id, status: e.target.checked ? 'done' : 'todo' }) }),
@@ -149,18 +189,62 @@ function paintFiles() {
 }
 
 let lastFeed = null, low = true;
-$('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; };
+$('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; readAll(); };
 new ResizeObserver(() => { if (low) $('feed').scrollTop = $('feed').scrollHeight; }).observe($('feed'));
+const lines = new Map(); // feed id -> its element
+let unread = 0, peekTimer;
 function paintFeed() {
   const box = $('feed');
   const end = state.feed.at(-1)?.id;
   if (end === lastFeed) return;
+  const first = !lastFeed;
   lastFeed = end;
-  box.replaceChildren(...state.feed.map((e) => e.kind === 'say'
-    ? h('div', { class: 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
-    : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`)));
+  const ids = new Set(state.feed.map((e) => e.id));
+  for (const [id, el] of lines) if (!ids.has(id)) { el.remove(); lines.delete(id); }
+  for (const e of state.feed) {
+    if (lines.has(e.id)) continue;
+    const said = e.kind === 'say', mine = e.by === me.me && !e.ai;
+    const el = said
+      ? h('div', { class: mine ? 'said mine' : 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
+      : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`);
+    lines.set(e.id, el);
+    box.append(el);
+    if (said && !mine && !first) arrived(el, `${who(e.by, e.ai)}: ${e.text}`);
+  }
+  $('quiet').hidden = state.feed.some((e) => e.kind === 'say');
   if (low) box.scrollTop = box.scrollHeight;
 }
+
+// A message from someone else glows. If the chat is out of view, it also counts as unread.
+const chatOpen = () => $('feed').offsetParent !== null;
+function arrived(el, text) {
+  el.classList.add('fresh');
+  if (chatOpen() && low && !document.hidden) return;
+  unread++;
+  if (!chatOpen()) {
+    $('peek').textContent = text; $('peek').hidden = false;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => { $('peek').hidden = true; }, 8000); // the count on the tab stays
+  }
+  paintUnread();
+}
+function paintUnread() {
+  const n = unread > 99 ? '99+' : String(unread);
+  $('unread').hidden = $('jump').hidden = !unread;
+  $('unread').textContent = n;
+  $('jump').textContent = unread === 1 ? '1 new message' : `${n} new messages`;
+  paintTitle();
+}
+const paintTitle = () => { document.title = `${unread ? `(${unread}) ` : ''}${state.name} on Potluck`; };
+function readAll() {
+  if (!unread || !chatOpen() || !low || document.hidden) return;
+  unread = 0;
+  $('peek').hidden = true;
+  paintUnread();
+}
+const openChat = () => { low = true; tab('talk'); $('feed').scrollTop = $('feed').scrollHeight; readAll(); };
+$('jump').onclick = $('peek').onclick = openChat;
+document.addEventListener('visibilitychange', readAll);
 
 // ---- the middle: page or code
 
@@ -206,7 +290,7 @@ function paintStage() {
   if (!code && has) paintPage();
   if (!code && !has) {
     $('start').replaceChildren(
-      h('h2', {}, 'The table is set. What goes on it?'),
+      h('h2', {}, 'The fire is lit. What are you building?'),
       h('p', {}, 'Connect your AI and ask it to build the first page. As soon as the project has an index.html, it shows up here and updates by itself.'),
       h('button', { class: 'btn main', onclick: () => $('bring').click() }, 'Bring your AI'),
       h('button', { class: 'link', onclick: () => newFile('index.html') }, 'Or write index.html yourself'));
@@ -269,13 +353,13 @@ async function save() {
 }
 
 function paint() {
-  document.title = `${state.name} on Potluck`;
+  paintTitle();
   $('pname').textContent = state.name;
   $('goal').textContent = state.goal;
   $('goal').title = state.goal;
   $('bring').hidden = false;
   $('bring').textContent = person(me.me)?.ai?.tools.length ? 'Your AI' : 'Bring your AI';
-  paintPeople(); paintBar(); paintTasks(); paintFiles(); paintFeed(); paintStage();
+  paintPeople(); paintBar(); paintFire(); paintTasks(); paintFiles(); paintFeed(); paintStage();
   if ($('dlg').open) paintConnect?.();
 }
 
@@ -341,9 +425,9 @@ addEventListener('pagehide', () => {
 function tab(t) {
   $('desk').dataset.tab = t;
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.t === t));
-  if (t === 'talk') $('feed').scrollTop = $('feed').scrollHeight;
+  if (t === 'talk') { low = true; $('feed').scrollTop = $('feed').scrollHeight; readAll(); }
 }
-$('tabs').onclick = (e) => e.target.dataset.t && tab(e.target.dataset.t);
+$('tabs').onclick = (e) => e.target.closest('[data-t]') && tab(e.target.closest('[data-t]').dataset.t);
 tab('page');
 
 $('vpage').onclick = () => { view = 'page'; paint(); };
@@ -425,14 +509,14 @@ async function gate(problem) {
   $('room').hidden = true;
   $('gate').hidden = false;
   const invite = new URLSearchParams(location.hash.slice(1)).get('join');
-  const stop = (msg) => $('gate').replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'You can’t come in yet'), h('p', {}, msg), h('a', { href: '/' }, 'Open your own room')));
+  const stop = (msg) => $('gate').replaceChildren(h('div', { class: 'card sheet' }, h('h2', {}, 'You can’t come in yet'), h('p', {}, msg), h('a', { href: '/' }, 'Open your own room')));
   if (problem) return stop(problem);
   if (!invite) return stop('Ask someone in the room for its invite link, and open that.');
   let info;
   try { info = await post('/api/peek', { room, invite }); } catch (e) { return stop(e.message); }
   const input = h('input', { class: 'field', required: true, maxlength: 30, autocomplete: 'given-name' });
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
-  $('gate').replaceChildren(h('form', { class: 'card', onsubmit: async (e) => {
+  $('gate').replaceChildren(h('form', { class: 'card sheet', onsubmit: async (e) => {
     e.preventDefault();
     try {
       const d = await post('/api/join', { room, invite, you: input.value });
@@ -442,7 +526,7 @@ async function gate(problem) {
     } catch (x) { err.textContent = x.message; err.hidden = false; }
   } },
   h('h2', {}, info.name), info.goal && h('p', {}, info.goal),
-  h('div', { class: 'dishes' }, info.members.map((m) => h('div', { class: 'dish', 'data-c': m.color }, h('div', { class: 'plate' }, h('div', { class: 'food', 'aria-hidden': 'true' }, m.name[0].toUpperCase())), h('div', { class: 'tape' }, m.name)))),
+  h('div', { class: 'already' }, info.members.map((m) => h('div', { class: 'seat', 'data-c': m.color }, draw(camper(m.color)), h('p', {}, m.name)))),
   h('label', {}, 'Your name', input), err, h('button', { class: 'btn main' }, 'Join the room')));
 }
 
