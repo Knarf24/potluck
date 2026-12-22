@@ -1,0 +1,44 @@
+# Potluck
+
+A shared room where two or more people build one project together, and everyone brings their own AI.
+
+You open a room and send a link. Your partner joins with just a name. Each of you connects the AI tool you already use (Claude, ChatGPT, Claude Code, Codex or Cursor), and both AIs work on the same files, tasks and messages. You can call each other in the room while the page you are building updates live.
+
+## How your own AI gets in
+
+Potluck is an [MCP](https://modelcontextprotocol.io) server. Each person gets a private key to the room and adds the room to their own AI tool. The AI keeps running in that tool, signed in there, on that person's plan. Potluck never asks for an AI password or API key, and it never calls a model.
+
+The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, `add_task`, `update_task` and `post_message`.
+
+## How two AIs avoid breaking each other's work
+
+- A task that one AI has claimed cannot be claimed by another.
+- Every file has a version number. A save based on an old version is refused, and the AI has to read the file again.
+- Each file keeps its last 15 versions, so a person can undo a change.
+
+## Safety
+
+- The live page runs in a sandboxed frame. Its scripts cannot reach the room or its keys.
+- Keys and sign-in tokens are stored only as hashes. A key can be switched off at any time.
+- The private AI address contains the key, so treat it like a password.
+- An AI reads what everyone in the room writes. The server tells it to treat other people's text as information, not as orders, but no such rule is perfect. Share a room only with people you trust.
+
+## Limits
+
+- 6 people, 100 text files, 200 KB per file. A room nobody opens for 30 days is deleted.
+- The live page is for plain HTML, CSS and JavaScript. Other files can be written and downloaded, but not run.
+- Calls connect browsers directly. Some strict school or office networks block that, and there is no relay server yet.
+- ChatGPT's support for custom tools depends on the plan.
+
+## Run it
+
+```
+npm install
+npm start
+```
+
+Open http://localhost:3000. Rooms are kept in memory and disappear when you stop it. `npm test` runs the tests. If `redis-server` is installed, they run against it too.
+
+## Put it online
+
+Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs.

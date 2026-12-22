@@ -1,0 +1,414 @@
+import { $, h, toast, copy, ago, zip } from './ui.js';
+import { buildPage, resolve } from './preview.js';
+import { Call } from './call.js';
+import { openConnect } from './connect.js';
+
+const room = location.pathname.split('/')[2];
+const slot = `potluck:${room}`;
+let me = null, state = null, here = {}, view = 'page', open = null, page = 'index.html';
+let draft = null; // { path, base, text } while someone has unsaved edits
+let paintConnect = null, ringing = null, offline = false, stopped = false;
+
+// ---- talking to the server
+
+async function post(path, body, token) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ error: 'The server did not answer properly. Try again.' }));
+  if (!r.ok) throw Object.assign(new Error(d.error), { status: r.status, ...d });
+  return d;
+}
+const raw = (action, more = {}) => post('/api/room', { room, me: me.me, action, ...more }, me.token);
+
+// Do something, show any problem, then show the new state right away.
+async function act(action, more) {
+  try {
+    const r = await raw(action, more);
+    sync();
+    return r;
+  } catch (e) {
+    toast(e instanceof TypeError ? 'No connection. Try again in a moment.' : e.message);
+    return null;
+  }
+}
+
+let busy = null, again = false, lastBeat = 0, timer;
+function sync(beat = false) {
+  if (beat) lastBeat = 0;
+  if (busy) { again = true; return busy; }
+  busy = (async () => {
+    const due = Date.now() - lastBeat > 20000;
+    try {
+      const r = await raw('sync', { rev: state?.rev ?? 0, beat: due, inCall: call?.on });
+      if (due) lastBeat = Date.now();
+      offline = false;
+      if (r.here) here = r.here;
+      if (r.state) { state = r.state; paint(); } else if (r.here) { paintPeople(); paintBar(); }
+      for (const s of r.signals || []) call.receive(s.from, s.data);
+      if ($('bar').dataset.off) paintBar();
+    } catch (e) {
+      if (e.status === 401 || e.status === 404) { stopped = true; clearTimeout(timer); return gate(e.status === 404 ? e.message : null); }
+      offline = true;
+      paintBar();
+    }
+  })().finally(() => {
+    busy = null;
+    if (stopped) return;
+    clearTimeout(timer);
+    timer = setTimeout(sync, again ? 0 : document.hidden && !call?.on ? 15000 : call?.on ? 1000 : 1500);
+    again = false;
+  });
+  return busy;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !stopped) sync(); });
+
+// ---- names
+
+const person = (id) => state.members.find((m) => m.id === id);
+const who = (id, ai) => { const n = person(id)?.name || 'Someone'; return ai ? `${n}’s ${ai}` : n; };
+
+// ---- header
+
+const videos = new Map();
+function videoFor(id, stream, muted) {
+  let v = videos.get(id);
+  if (!v) { v = h('video', { autoplay: true, playsinline: true }); videos.set(id, v); }
+  v.muted = muted;
+  if (v.srcObject !== stream) v.srcObject = stream;
+  v.play().catch(() => {});
+  return v;
+}
+
+function paintPeople() {
+  const nodes = state.members.map((m) => {
+    const mine = m.id === me.me;
+    const peer = call.peers.get(m.id);
+    const inCall = mine ? call.on : peer ? peer.pc.connectionState === 'connected' : !call.on && here[m.id] === 'call';
+    const stream = mine ? (call.camera ? call.stream : null) : peer?.stream;
+    const showing = stream?.getVideoTracks().length && (mine || peer.camera);
+    const v = stream && videoFor(m.id, stream, mine);
+    if (v) v.style.opacity = showing ? 1 : 0;
+    const note = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : m.ai?.seen ? `with ${m.ai.tool || 'an AI'}` : 'no AI yet';
+    return h('div', { class: `dish${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}`, 'data-c': m.color },
+      h('div', { class: 'plate' }, h('div', { class: 'food', 'aria-hidden': 'true' }, m.name[0].toUpperCase()), v),
+      h('div', { class: 'tape' }, mine ? `${m.name} (you)` : m.name, h('small', {}, note)));
+  });
+  $('people').replaceChildren(...nodes);
+  for (const id of videos.keys()) if (id !== me.me && !call.peers.has(id)) videos.delete(id);
+  document.body.classList.toggle('oncall', call.on);
+  const others = state.members.some((m) => m.id !== me.me && here[m.id] === 'call');
+  $('call').textContent = call.on ? 'Leave the call' : others ? 'Join the call' : 'Start a call';
+  $('mic').hidden = $('cam').hidden = !call.on;
+  $('mic').textContent = call.muted ? 'Unmute' : 'Mute';
+  $('cam').textContent = call.camera ? 'Camera off' : 'Camera on';
+}
+
+function paintBar() {
+  const bar = $('bar');
+  delete bar.dataset.off;
+  bar.hidden = false;
+  if (offline) { bar.dataset.off = 1; bar.replaceChildren('You are offline. Trying to reconnect.'); return; }
+  if (ringing && !call.on && person(ringing)) {
+    bar.replaceChildren(`${who(ringing)} is calling.`, h('button', { class: 'btn small main', onclick: joinCall }, 'Join the call'), h('button', { class: 'btn small', onclick: () => { ringing = null; paintBar(); } }, 'Not now'));
+    return;
+  }
+  bar.hidden = true;
+}
+
+// ---- tasks, files, talk
+
+function paintTasks() {
+  $('tasks').replaceChildren(...(state.tasks.length ? state.tasks.map((t) => h('li', { class: `task ${t.status}` },
+    h('input', { type: 'checkbox', 'aria-label': `Finished: ${t.title}`, checked: t.status === 'done', onchange: (e) => act('updateTask', { task: t.id, status: e.target.checked ? 'done' : 'todo' }) }),
+    h('span', { class: 'name' }, t.title, t.status !== 'todo' && h('small', {}, `${t.status === 'done' ? 'Done by' : 'With'} ${who(t.who, t.ai)}`)),
+    t.status === 'todo' ? h('button', { class: 'btn small', onclick: () => act('updateTask', { task: t.id, status: 'doing' }) }, 'Take')
+      : t.status === 'done' ? h('button', { class: 'link', 'aria-label': `Remove ${t.title}`, onclick: () => act('removeTask', { task: t.id }) }, 'Remove')
+        : h('button', { class: 'link', 'aria-label': `Put back ${t.title}`, onclick: () => act('updateTask', { task: t.id, status: 'todo' }) }, 'Put back'),
+  )) : [h('li', { class: 'empty' }, 'Split the work into small tasks, so two AIs don’t build the same thing.')]));
+}
+
+function paintFiles() {
+  const names = Object.keys(state.files).sort();
+  $('files').replaceChildren(...(names.length ? names.map((p) => {
+    const f = state.files[p];
+    return h('li', {}, h('button', { class: 'filebtn', 'aria-current': String(view === 'code' && open === p), onclick: () => openFile(p) }, p + (draft?.path === p ? ' (not saved)' : ''), h('small', {}, `${who(f.by, f.ai)}, ${ago(f.at)}`)));
+  }) : [h('li', { class: 'empty' }, 'No files yet.')]));
+}
+
+let lastFeed = null, low = true;
+$('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; };
+new ResizeObserver(() => { if (low) $('feed').scrollTop = $('feed').scrollHeight; }).observe($('feed'));
+function paintFeed() {
+  const box = $('feed');
+  const end = state.feed.at(-1)?.id;
+  if (end === lastFeed) return;
+  lastFeed = end;
+  box.replaceChildren(...state.feed.map((e) => e.kind === 'say'
+    ? h('div', { class: 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
+    : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`)));
+  if (low) box.scrollTop = box.scrollHeight;
+}
+
+// ---- the middle: page or code
+
+const cache = new Map();
+async function read(path) {
+  const f = path && Object.hasOwn(state.files, path) ? state.files[path] : null;
+  if (!f) return null;
+  const hit = cache.get(path);
+  if (hit?.version === f.v) return hit.content;
+  const got = await raw('read', { path });
+  cache.set(path, got);
+  return got.content;
+}
+
+let shown = '', building = 0;
+async function paintPage() {
+  const print = page + JSON.stringify(Object.entries(state.files).filter(([p]) => /\.(html?|css|m?js|svg)$/i.test(p)).map(([p, f]) => [p, f.v]));
+  if (print === shown) return;
+  const turn = ++building;
+  try {
+    const html = await buildPage(page, read);
+    if (turn !== building) return;
+    shown = print;
+    $('frame').srcdoc = html;
+  } catch { /* the next sync tries again */ }
+}
+
+function paintStage() {
+  if (open && !state.files[open] && draft?.path !== open) { open = null; view = 'page'; }
+  if (!state.files[page]) page = 'index.html';
+  const code = view === 'code' && open;
+  const has = Boolean(state.files[page]);
+  $('vpage').setAttribute('aria-pressed', String(!code));
+  $('vcode').setAttribute('aria-pressed', String(Boolean(code)));
+  $('stagetitle').textContent = code ? open : has ? (page === 'index.html' ? 'Live page' : page) : '';
+  $('code').hidden = !code;
+  $('frame').hidden = Boolean(code) || !has;
+  $('start').hidden = Boolean(code) || has;
+  $('save').hidden = !code;
+  $('save').disabled = !draft;
+  $('del').hidden = !code || !state.files[open];
+  $('undo').hidden = !code || !(state.files[open]?.older > 0) || Boolean(draft);
+  if (!code && has) paintPage();
+  if (!code && !has) {
+    $('start').replaceChildren(
+      h('h2', {}, 'The table is set. What goes on it?'),
+      h('p', {}, 'Connect your AI and ask it to build the first page. As soon as the project has an index.html, it shows up here and updates by itself.'),
+      h('button', { class: 'btn main', onclick: () => $('bring').click() }, 'Bring your AI'),
+      h('button', { class: 'link', onclick: () => newFile('index.html') }, 'Or write index.html yourself'));
+  }
+  if (code) paintCode();
+}
+
+async function paintCode() {
+  const path = open, f = state.files[path];
+  if (draft?.path === path) {
+    const clash = f ? f.v !== draft.base : draft.base !== 0;
+    $('clash').hidden = !clash;
+    if (clash) {
+      $('clash').replaceChildren(f ? `${who(f.by, f.ai)} changed this file while you were editing.` : 'Someone deleted this file while you were editing.',
+        h('button', { class: 'btn small', onclick: () => { draft = null; $('code').dataset.v = ''; paint(); } }, f ? 'Show their version' : 'Drop my edits'),
+        h('button', { class: 'btn small', onclick: () => { draft.base = f ? f.v : 0; save(); } }, 'Save mine over it'));
+    }
+    return;
+  }
+  $('clash').hidden = true;
+  const mark = `${path}@${f.v}`;
+  if ($('code').dataset.v === mark) return;
+  if (!$('code').dataset.v?.startsWith(`${path}@`)) $('code').value = '';
+  $('code').readOnly = true;
+  let text;
+  try { text = await read(path); } catch { return; }
+  if (open !== path || draft?.path === path || state.files[path]?.v !== f.v) return;
+  $('code').value = text;
+  $('code').dataset.v = mark;
+  $('code').readOnly = false;
+}
+
+function leaveDraft() {
+  if (!draft || confirm(`You have edits in ${draft.path} that are not saved. Drop them?`)) { draft = null; $('code').dataset.v = ''; return true; }
+  return false;
+}
+function openFile(path) {
+  if (draft && draft.path !== path && !leaveDraft()) return;
+  open = path; view = 'code'; tab('page'); paint();
+}
+async function newFile(path) {
+  if (draft && !leaveDraft()) return;
+  const text = path === 'index.html' ? '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>Our project</title>\n</head>\n<body>\n  <h1>Hello</h1>\n</body>\n</html>\n' : '';
+  if (await act('write', { path, content: text, base: 0 })) { await sync(); openFile(path.replace(/^\.?\//, '')); }
+}
+async function save() {
+  if (!draft) return;
+  const d = draft, text = $('code').value;
+  $('save').disabled = true;
+  const r = await act('write', { path: d.path, content: text, base: d.base });
+  if (r) {
+    cache.set(r.path, { version: r.version, content: text });
+    if (draft === d) {
+      if ($('code').value === text) { draft = null; $('code').dataset.v = `${r.path}@${r.version}`; } else draft.base = r.version;
+    }
+    toast('Saved');
+  }
+  await sync();
+  paint();
+}
+
+function paint() {
+  document.title = `${state.name} on Potluck`;
+  $('pname').textContent = state.name;
+  $('goal').textContent = state.goal;
+  $('goal').title = state.goal;
+  $('bring').hidden = false;
+  $('bring').textContent = person(me.me)?.ai?.seen ? 'Your AI' : 'Bring your AI';
+  paintPeople(); paintBar(); paintTasks(); paintFiles(); paintFeed(); paintStage();
+  if ($('dlg').open) paintConnect?.();
+}
+
+// ---- calls
+
+let outbox = Promise.resolve();
+const call = new Call({
+  me: null,
+  send: (to, data) => (outbox = outbox.then(() => raw('signal', { to, data })).catch(() => {})),
+  onchange: () => { if (state) { paintPeople(); paintBar(); } },
+  onring: (from, over) => { if (over) { if (ringing === from) ringing = null; delete here[from]; } else ringing = from; paintPeople(); paintBar(); },
+});
+async function joinCall() {
+  try {
+    ringing = null;
+    await call.join();
+    sync(true);
+  } catch (e) {
+    toast(e.name === 'NotAllowedError' ? 'Your browser blocked the microphone. Allow it for this site and try again.' : 'No microphone found. Plug one in and try again.');
+    paintBar();
+  }
+}
+$('call').onclick = () => { if (call.on) { call.leave(); sync(true); } else joinCall(); };
+$('mic').onclick = () => call.toggleMute();
+$('cam').onclick = () => call.toggleCamera().catch(() => toast('Your browser could not open the camera.'));
+addEventListener('pagehide', () => {
+  if (!call.on || !me) return;
+  fetch('/api/room', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: `Bearer ${me.token}` }, body: JSON.stringify({ room, me: me.me, action: 'signal', to: '*', data: { type: 'bye' } }) });
+});
+
+// ---- buttons
+
+function tab(t) {
+  $('desk').dataset.tab = t;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.t === t));
+  if (t === 'talk') $('feed').scrollTop = $('feed').scrollHeight;
+}
+$('tabs').onclick = (e) => e.target.dataset.t && tab(e.target.dataset.t);
+tab('page');
+
+$('vpage').onclick = () => { view = 'page'; paint(); };
+$('vcode').onclick = () => {
+  const p = open || (state.files[page] ? page : Object.keys(state.files)[0]);
+  if (p) openFile(p); else toast('There are no files yet.');
+};
+$('code').oninput = () => {
+  if (!draft) { draft = { path: open, base: Number($('code').dataset.v.split('@').at(-1)) }; paintFiles(); paintStage(); }
+};
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's' && view === 'code') { e.preventDefault(); save(); } });
+addEventListener('beforeunload', (e) => { if (draft) e.preventDefault(); });
+$('save').onclick = save;
+$('undo').onclick = async () => { if (await act('undo', { path: open, base: state.files[open].v })) toast('Undone'); };
+$('del').onclick = async () => {
+  if (!confirm(`Delete ${open} for everyone? This can’t be undone.`)) return;
+  const p = open;
+  if (await act('delete', { path: p })) { draft = null; open = null; view = 'page'; cache.delete(p); await sync(); paint(); }
+};
+$('addtask').onsubmit = async (e) => { e.preventDefault(); const i = e.target.querySelector('input'); if (await act('addTask', { title: i.value })) i.value = ''; };
+$('sayform').onsubmit = async (e) => { e.preventDefault(); const i = e.target.querySelector('textarea'); if (await act('say', { text: i.value })) i.value = ''; };
+$('sayform').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('sayform').requestSubmit(); } };
+$('newfile').onclick = () => {
+  const dlg = $('dlg');
+  const input = h('input', { class: 'field', required: true, maxlength: 120, placeholder: 'about.html or css/style.css' });
+  dlg.replaceChildren(h('form', { class: 'dbody', onsubmit: (e) => { e.preventDefault(); dlg.close(); newFile(input.value.trim()); } },
+    h('h2', {}, 'New file'), h('label', {}, 'File name', input),
+    h('div', { class: 'pick' }, h('button', { class: 'btn main' }, 'Make the file'), h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'))));
+  dlg.showModal();
+};
+$('upload').onclick = () => $('picker').click();
+$('picker').onchange = async (e) => {
+  let n = 0;
+  for (const f of [...e.target.files]) {
+    if (f.size > 200000) { toast(`${f.name} is over 200 KB, so it was skipped.`); continue; }
+    const text = await f.text();
+    if (text.includes('\0')) { toast(`${f.name} is not a text file, so it was skipped.`); continue; }
+    if (state.files[f.name] && !confirm(`Replace ${f.name}?`)) continue;
+    if (await act('write', { path: f.name, content: text, base: state.files[f.name]?.v ?? 0 })) n++;
+  }
+  e.target.value = '';
+  if (n) toast(n === 1 ? 'File uploaded' : `${n} files uploaded`);
+};
+$('zip').onclick = async () => {
+  const names = Object.keys(state.files);
+  if (!names.length) return toast('There are no files to download yet.');
+  try {
+    const all = [];
+    for (const p of names) all.push([p, await read(p)]);
+    const a = h('a', { href: URL.createObjectURL(zip(all)), download: `${state.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'project'}.zip` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch { toast('The download did not finish. Try again.'); }
+};
+$('bring').onclick = () => { paintConnect = openConnect({ room, act: async (...a) => { const r = await act(...a); await sync(); return r; }, getMe: () => person(me.me) }); };
+$('invite').onclick = () => {
+  const dlg = $('dlg');
+  const paintIt = () => {
+    const link = `${location.origin}/r/${room}#join=${state.invite}`;
+    dlg.replaceChildren(h('div', { class: 'dbody' },
+      h('div', { class: 'dhead' }, h('h2', {}, 'Invite someone'), h('button', { class: 'btn small', onclick: () => dlg.close() }, 'Close')),
+      h('p', {}, 'Anyone with this link can join, see everything and change it. A room holds 6 people.'),
+      h('div', { class: 'copy' }, h('code', {}, link), h('button', { class: 'btn small main', onclick: () => copy(link) }, 'Copy link')),
+      h('p', {}, h('button', { class: 'link', onclick: async () => { if (await act('newInvite')) { await sync(); paintIt(); toast('The old link no longer works.'); } } }, 'Make a new link and switch this one off'))));
+  };
+  paintIt();
+  dlg.showModal();
+};
+$('dlg').onclick = (e) => { if (e.target === $('dlg')) $('dlg').close(); };
+addEventListener('message', (e) => {
+  if (e.source !== $('frame').contentWindow || typeof e.data?.potluckOpen !== 'string') return;
+  const p = resolve(page, e.data.potluckOpen);
+  if (p && state.files[p] && /\.html?$/i.test(p)) { page = p; paint(); } else toast(`This project has no page called ${String(e.data.potluckOpen).slice(0, 60)}.`);
+});
+
+// ---- coming in
+
+async function gate(problem) {
+  $('room').hidden = true;
+  $('gate').hidden = false;
+  const invite = new URLSearchParams(location.hash.slice(1)).get('join');
+  const stop = (msg) => $('gate').replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'You can’t come in yet'), h('p', {}, msg), h('a', { href: '/' }, 'Open your own room')));
+  if (problem) return stop(problem);
+  if (!invite) return stop('Ask someone in the room for its invite link, and open that.');
+  let info;
+  try { info = await post('/api/peek', { room, invite }); } catch (e) { return stop(e.message); }
+  const input = h('input', { class: 'field', required: true, maxlength: 30, autocomplete: 'given-name' });
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  $('gate').replaceChildren(h('form', { class: 'card', onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      const d = await post('/api/join', { room, invite, you: input.value });
+      me = { token: d.token, me: d.me };
+      localStorage.setItem(slot, JSON.stringify(me));
+      enter();
+    } catch (x) { err.textContent = x.message; err.hidden = false; }
+  } },
+  h('h2', {}, info.name), info.goal && h('p', {}, info.goal),
+  h('div', { class: 'dishes' }, info.members.map((m) => h('div', { class: 'dish', 'data-c': m.color }, h('div', { class: 'plate' }, h('div', { class: 'food', 'aria-hidden': 'true' }, m.name[0].toUpperCase())), h('div', { class: 'tape' }, m.name)))),
+  h('label', {}, 'Your name', input), err, h('button', { class: 'btn main' }, 'Join the room')));
+}
+
+function enter() {
+  history.replaceState(null, '', location.pathname);
+  $('gate').hidden = true;
+  $('room').hidden = false;
+  stopped = false; state = null; call.me = me.me;
+  sync(true);
+}
+
+try { me = JSON.parse(localStorage.getItem(slot)); } catch { /* ask for a name instead */ }
+if (me?.token) enter(); else gate();

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potluck: build together, each with your own AI</title>
+<meta name="description" content="A shared room where two or more people build one project together. Everyone brings their own AI tool: Claude, ChatGPT, Codex or Cursor.">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="front">
+<header>Potluck</header>
+<main>
+  <section class="table cloth">
+    <div class="menu">
+      <h1>Build it together. Everyone brings their own AI.</h1>
+      <p>Open a room, send a friend the link and work on one project at the same time. Your Claude, their Cursor, the same files. Each of you uses the plan you already pay for.</p>
+      <div class="dishes" aria-hidden="true">
+        <div class="dish" data-c="tomato"><div class="plate"><div class="food">A</div></div><div class="tape">Ada<small>brings Claude</small></div></div>
+        <div class="dish" data-c="mustard"><div class="plate"><div class="food">B</div></div><div class="tape">Bo<small>brings Cursor</small></div></div>
+        <div class="dish" data-c="green"><div class="plate"><div class="food">C</div></div><div class="tape">Cy<small>brings Codex</small></div></div>
+      </div>
+    </div>
+    <form class="card" id="make">
+      <h2>Open a room</h2>
+      <label>Your name<input class="field" name="you" maxlength="30" required autocomplete="given-name"></label>
+      <label>What are you building?<input class="field" name="name" maxlength="60" required placeholder="Bake sale website"></label>
+      <label>What should it do? (optional)<textarea class="field" name="goal" maxlength="500" rows="3" placeholder="Show the menu and prices, and let people pre-order."></textarea></label>
+      <p class="error" role="alert" hidden></p>
+      <button class="btn main">Open the room</button>
+    </form>
+  </section>
+  <ol class="steps">
+    <li><h2>Send the link</h2><p>Your partner opens it, types a name and is in. Nobody makes an account.</p></li>
+    <li><h2>Bring your AI</h2><p>Each person adds the room to the AI tool they already use. The room gives you the steps to copy.</p></li>
+    <li><h2>Build and talk</h2><p>Start a call, split up the tasks and watch the page change as both AIs work on it.</p></li>
+  </ol>
+  <section class="fine">
+    <h2>What Potluck can and cannot see</h2>
+    <p>Your AI runs in its own app and signs in there. Potluck never asks for your AI password or key, and it does not pay for or limit what your AI does.</p>
+    <p>Files, tasks and messages are stored so everyone in the room can see them. A room nobody opens for 30 days is deleted. Calls go directly between browsers and are not recorded.</p>
+    <p>Your AI will read what other people put in the room, so only share a room with people you trust.</p>
+  </section>
+</main>
+<script type="module">
+const form = document.getElementById('make');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = form.querySelector('button'), err = form.querySelector('.error');
+  btn.disabled = true; err.hidden = true;
+  try {
+    const r = await fetch('/api/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    localStorage.setItem(`potluck:${d.room}`, JSON.stringify({ token: d.token, me: d.me }));
+    location.href = `/r/${d.room}`;
+  } catch (x) {
+    err.textContent = x instanceof TypeError ? 'No connection. Check your internet and try again.' : x.message;
+    err.hidden = false; btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
