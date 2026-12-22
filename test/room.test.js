@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { start } from '../server.js';
 import { MemoryStore, storeFromEnv } from '../lib/store.js';
-import { Rooms, cleanPath } from '../lib/rooms.js';
+import { Rooms, cleanPath, toolsOf } from '../lib/rooms.js';
 import { network, siteFromEnv } from '../lib/app.js';
 import { toolName, whichTool } from '../lib/mcp.js';
 import { stores } from './stores.js';
@@ -143,6 +143,11 @@ test('each request is credited to the tool that sent it', () => {
   assert.equal(whichTool({ headers: { 'user-agent': 'Claude-User' } }, call(), tools), 'Claude');
   assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools), 'ChatGPT');
   assert.equal(whichTool({ headers: {} }, call(), {}), 'AI');
+  assert.equal(whichTool({ headers: { 'user-agent': 'curl/8.5.0' } }, call(), { Claude: 1 }, 'ChatGPT'), 'AI');
+  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1 } } }), ['AI']);
+  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 } } }), ['Claude']);
+  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 }, app: 'ChatGPT' } }), ['Claude', 'ChatGPT']);
+  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, ChatGPT: 1 }, app: 'ChatGPT' } }), ['ChatGPT']);
 });
 
 test('a room saved by the first version still opens', async () => {
@@ -160,4 +165,23 @@ test('devices in one home count as the same network, in one room only', () => {
   assert.equal(network('::ffff:10.0.0.1', 'r'), network('10.0.0.1', 'r'));
   assert.notEqual(network('10.0.0.1', 'r'), network('10.0.0.2', 'r'));
   assert.notEqual(network('10.0.0.1', 'r'), network('10.0.0.1', 's'));
+});
+
+test('the room remembers what went to GitHub, who sent it and when', async () => {
+  const store = new MemoryStore(), rooms = new Rooms(store);
+  const a = await rooms.create({ name: 'Git', you: 'Ada' });
+  const actor = { member: a.me };
+  await rooms.write(a.room, actor, 'index.html', 'x', 0);
+  await rooms.sentToGithub(a.room, actor, { repo: 'ada/git', files: { 'index.html': 1 }, hidden: true });
+  await rooms.sentToGithub(a.room, actor, { repo: 'ada/git', files: { 'index.html': 1 }, same: true });
+  await rooms.sentToGithub(a.room, actor, { repo: 'ada/git', files: { 'index.html': 1 } });
+  let v = rooms.view(await rooms.load(a.room));
+  assert.equal(v.github.by, a.me);
+  assert.deepEqual(v.feed.slice(-2).map((e) => e.text), ['sent the project to GitHub (ada/git)', 'updated the project on GitHub (ada/git)']);
+  assert.throws(() => rooms.sentToGithub(a.room, actor, { repo: 'evil"/x', files: {} }), /not a GitHub/);
+  // Rooms that sent before this was kept find it in their messages.
+  await rooms.change(a.room, (r) => { r.github = { repo: 'ada/git', paths: ['index.html'] }; });
+  v = rooms.view(await rooms.load(a.room));
+  assert.equal(v.github.by, a.me);
+  assert.ok(v.github.at > 0);
 });
