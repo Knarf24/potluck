@@ -137,6 +137,8 @@ dialog::backdrop { background: rgb(23 33 77 / .55); }
 .how { padding-left: 22px; list-style: decimal; display: grid; gap: 8px; }
 .copy { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
 .copy code { flex: 1; min-width: 0; font: 13px/1.5 SplineMono, monospace; background: var(--room); padding: 8px 10px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 170px; overflow: auto; }
+label.tick { display: flex; gap: 10px; align-items: start; cursor: pointer; }
+.tick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--leaf); }
 .wait { background: var(--tape); padding: 10px 14px; font-weight: 600; }
 .wait.ok { background: #cdeedb; }
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }

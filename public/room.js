@@ -7,7 +7,7 @@ const room = location.pathname.split('/')[2];
 const slot = `potluck:${room}`;
 let me = null, state = null, here = {}, view = 'page', open = null, page = 'index.html';
 let draft = null; // { path, base, text } while someone has unsaved edits
-let paintConnect = null, ringing = null, offline = false, stopped = false;
+let paintConnect = null, ringing = null, near = [], notNear = false, offline = false, stopped = false;
 
 // ---- talking to the server
 
@@ -42,6 +42,7 @@ function sync(beat = false) {
       if (due) lastBeat = Date.now();
       offline = false;
       if (r.here) here = r.here;
+      if (r.near) near = r.near;
       if (r.state) { state = r.state; paint(); } else if (r.here) { paintPeople(); paintBar(); }
       for (const s of r.signals || []) call.receive(s.from, s.data);
       if ($('bar').dataset.off) paintBar();
@@ -85,7 +86,7 @@ function paintPeople() {
     const inCall = mine ? call.on : peer ? peer.pc.connectionState === 'connected' : !call.on && here[m.id] === 'call';
     const stream = mine ? (call.camera ? call.stream : null) : peer?.stream;
     const showing = stream?.getVideoTracks().length && (mine || peer.camera);
-    const v = stream && videoFor(m.id, stream, mine);
+    const v = stream && videoFor(m.id, stream, mine || call.silent);
     if (v) v.style.opacity = showing ? 1 : 0;
     const note = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : m.ai?.tools.length ? `with ${m.ai.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ')}` : 'no AI yet';
     return h('div', { class: `dish${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}`, 'data-c': m.color },
@@ -97,8 +98,9 @@ function paintPeople() {
   document.body.classList.toggle('oncall', call.on);
   const others = state.members.some((m) => m.id !== me.me && here[m.id] === 'call');
   $('call').textContent = call.on ? 'Leave the call' : others ? 'Join the call' : 'Start a call';
-  $('mic').hidden = $('cam').hidden = !call.on;
+  $('mic').hidden = $('cam').hidden = $('sound').hidden = !call.on;
   $('mic').textContent = call.muted ? 'Unmute' : 'Mute';
+  $('mic').disabled = call.silent;
   $('cam').textContent = call.camera ? 'Camera off' : 'Camera on';
 }
 
@@ -109,6 +111,18 @@ function paintBar() {
   if (offline) { bar.dataset.off = 1; bar.replaceChildren('You are offline. Trying to reconnect.'); return; }
   if (ringing && !call.on && person(ringing)) {
     bar.replaceChildren(`${who(ringing)} is calling.`, h('button', { class: 'btn small main', onclick: joinCall }, 'Join the call'), h('button', { class: 'btn small', onclick: () => { ringing = null; paintBar(); } }, 'Not now'));
+    return;
+  }
+  if (call.on && call.silent) {
+    bar.replaceChildren('Sound and microphone are off on this device, because you are in the same room as someone on the call.', h('button', { class: 'btn small', onclick: () => call.setSilent(false) }, 'Turn them back on'));
+    return;
+  }
+  // Only one device of a pair is asked, so they don't both go silent.
+  const beside = call.on && !notNear && !call.muted && near.find((id) => call.peers.has(id) && id < me.me);
+  if (beside && person(beside)) {
+    bar.replaceChildren(`Are you in the same room as ${who(beside)}? If so, silence this device to stop the echo.`,
+      h('button', { class: 'btn small main', onclick: () => call.setSilent(true) }, 'Same room, silence it'),
+      h('button', { class: 'btn small', onclick: () => { notNear = true; paintBar(); } }, 'No'));
     return;
   }
   bar.hidden = true;
@@ -267,16 +281,45 @@ function paint() {
 
 // ---- calls
 
+// Calls connect a moment after someone joins. Ask the server then who is on the same network.
+let linked = 0;
+function callChanged() {
+  if (!state) return;
+  const n = [...call.peers.values()].filter((p) => p.pc.connectionState === 'connected').length;
+  if (n > linked) sync(true);
+  linked = n;
+  paintPeople(); paintBar();
+}
+
+function openSound() {
+  const dlg = $('dlg');
+  const mic = call.mic;
+  if (!mic) return;
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'phone' : /Mac/.test(navigator.userAgent) ? 'mac' : null;
+  const tick = (text, on, change, off) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: on, disabled: off, onchange: (e) => change(e.target.checked) }), h('span', {}, text));
+  dlg.replaceChildren(h('div', { class: 'dbody' },
+    h('div', { class: 'dhead' }, h('h2', {}, 'Call sound'), h('button', { class: 'btn small', onclick: () => dlg.close() }, 'Close')),
+    tick('Remove background noise', mic.canFilter ? mic.filtering : true, (on) => call.setFilter(on), !mic.canFilter),
+    h('p', {}, mic.canFilter ? 'Fans, typing and street noise are removed on this device before your voice is sent.' : 'Your browser is using its own noise filter.'),
+    tick('I’m in the same room as someone on the call', call.silent, (on) => call.setSilent(on)),
+    h('p', {}, 'This turns off the sound and microphone here, so you hear each other once. Do it on every device in the room except one.'),
+    h('p', {}, 'Still hearing an echo? Headphones on each side stop it.'),
+    apple && h('p', {}, apple === 'mac'
+      ? 'On a Mac, you can also try Apple’s Voice Isolation. During the call, click the video icon in the menu bar, then Mic Mode. It only appears if your browser supports it, and only you can turn it on.'
+      : 'On an iPhone or iPad, you can also try Apple’s Voice Isolation. During the call, open Control Center and tap the controls for your browser. It only appears if your browser supports it, and only you can turn it on.')));
+  dlg.showModal();
+}
+
 let outbox = Promise.resolve();
 const call = new Call({
   me: null,
   send: (to, data) => (outbox = outbox.then(() => raw('signal', { to, data })).catch(() => {})),
-  onchange: () => { if (state) { paintPeople(); paintBar(); } },
+  onchange: callChanged,
   onring: (from, over) => { if (over) { if (ringing === from) ringing = null; delete here[from]; } else ringing = from; paintPeople(); paintBar(); },
 });
 async function joinCall() {
   try {
-    ringing = null;
+    ringing = null; near = []; notNear = false;
     await call.join();
     sync(true);
   } catch (e) {
@@ -285,6 +328,7 @@ async function joinCall() {
   }
 }
 $('call').onclick = () => { if (call.on) { call.leave(); sync(true); } else joinCall(); };
+$('sound').onclick = openSound;
 $('mic').onclick = () => call.toggleMute();
 $('cam').onclick = () => call.toggleCamera().catch(() => toast('Your browser could not open the camera.'));
 addEventListener('pagehide', () => {

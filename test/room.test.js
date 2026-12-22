@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { start } from '../server.js';
 import { MemoryStore, RedisStore, storeFromEnv } from '../lib/store.js';
 import { Rooms, cleanPath } from '../lib/rooms.js';
-import { siteFromEnv } from '../lib/app.js';
+import { network, siteFromEnv } from '../lib/app.js';
 import { toolName, whichTool } from '../lib/mcp.js';
 import { restShim } from './shim.js';
 
@@ -105,6 +105,12 @@ for (const [kind, make] of Object.entries(stores)) {
     assert.deepEqual(got.map((s) => s.data), [{ hello: 1 }, { sdp: 'z' }]);
     assert.equal((await bo('sync', { rev: now.rev })).signals, undefined);
 
+    // Two callers on one connection are told, so they can stop the echo.
+    await ada('sync', { beat: true, inCall: true });
+    const call = await bo('sync', { beat: true, inCall: true });
+    assert.deepEqual(call.near, [a.me]);
+    assert.equal(call.here[a.me], 'call');
+
     // A key that is switched off stops working. So does a replaced one.
     await bo('dropKey');
     await assert.rejects(cursor('get_project'));
@@ -158,4 +164,12 @@ test('a room saved by the first version still opens', async () => {
   const v = new Rooms(store).view(await new Rooms(store).load('r'));
   assert.deepEqual(v.members.map((m) => m.ai.tools), [['Claude'], []]);
   assert.equal(v.feed[0].ai, 'Claude');
+});
+
+test('devices in one home count as the same network, in one room only', () => {
+  assert.equal(network('2001:db8:1:2:aaaa::1', 'r'), network('2001:db8:1:2:bbbb:cccc:dddd:2', 'r'));
+  assert.notEqual(network('2001:db8:1:2::1', 'r'), network('2001:db8:1:3::1', 'r'));
+  assert.equal(network('::ffff:10.0.0.1', 'r'), network('10.0.0.1', 'r'));
+  assert.notEqual(network('10.0.0.1', 'r'), network('10.0.0.2', 'r'));
+  assert.notEqual(network('10.0.0.1', 'r'), network('10.0.0.1', 's'));
 });

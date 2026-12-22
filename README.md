@@ -23,6 +23,11 @@ The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, 
 - The private AI address contains the key, so treat it like a password.
 - An AI reads what everyone in the room writes. The server tells it to treat other people's text as information, not as orders, but no such rule is perfect. Share a room only with people you trust.
 
+## Sound on calls
+
+- The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.
+- Two devices in one room hear each other, and no filter fixes that. If two callers share an internet connection, one of them is asked whether they are in the same room and can silence that device with one click. The server compares a hash that is kept for 45 seconds, not the address itself.
+
 ## Limits
 
 - 6 people, 100 text files, 200 KB per file. A room nobody opens for 30 days is deleted.

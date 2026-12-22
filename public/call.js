@@ -1,5 +1,7 @@
 // Live calls. Sound and video go straight from browser to browser (WebRTC).
 // The server only passes along the short messages that set the call up.
+import { openMic } from './mic.js';
+
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 
 export class Call {
@@ -10,10 +12,14 @@ export class Call {
   }
 
   async join() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (this.on || this.joining) return;
+    this.joining = true;
+    try { this.mic = await openMic(); } finally { this.joining = false; }
+    this.stream = new MediaStream([this.mic.track]);
     this.sid = crypto.randomUUID();
     this.on = true;
     this.muted = false;
+    this.silent = false;
     this.onchange();
     await this.send('*', { type: 'hello', sid: this.sid });
   }
@@ -23,14 +29,34 @@ export class Call {
     this.on = false;
     this.send('*', { type: 'bye' });
     for (const id of [...this.peers.keys()]) this.#drop(id);
-    for (const t of this.stream.getTracks()) t.stop();
+    this.camera?.stop();
+    this.mic.close();
+    this.mic = null;
+    this.silent = false;
     this.stream = null;
     this.onchange();
   }
 
+  #mute(on) {
+    this.muted = on;
+    this.mic.track.enabled = this.mic.raw.enabled = !on;
+  }
+
   toggleMute() {
-    this.muted = !this.muted;
-    for (const t of this.stream.getAudioTracks()) t.enabled = !this.muted;
+    this.#mute(!this.muted);
+    this.onchange();
+  }
+
+  // Two devices in one room hear each other, which makes an echo that no filter can
+  // remove. Turning off both the sound and the microphone on one of them stops it.
+  setSilent(on) {
+    this.silent = on;
+    this.#mute(on);
+    this.onchange();
+  }
+
+  setFilter(on) {
+    this.mic?.setFilter(on);
     this.onchange();
   }
 
