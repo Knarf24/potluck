@@ -23,6 +23,14 @@ The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, 
 - The private AI address contains the key, so treat it like a password.
 - An AI reads what everyone in the room writes. The server tells it to treat other people's text as information, not as orders, but no such rule is perfect. Share a room only with people you trust.
 
+## Public pages
+
+Publish copies the project's files to a public link that anyone can open. It changes only when someone publishes again, and stays up for 90 days after that. Messages, tasks and names are not part of it.
+
+- Public pages run cut off from the rest of the site (`Content-Security-Policy: sandbox`, without `allow-same-origin`), so they can't read anyone's room keys. They also have no lasting `localStorage`.
+- A bar outside the page says it was made by visitors and has a Report button. After reports from 3 different networks, visitors see a warning first. After 10, the page is taken down and that room can't publish again.
+- To take a page down yourself, delete the key `pub:<the code in the link>` in the Redis console.
+
 ## Sound on calls
 
 - The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.

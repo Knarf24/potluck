@@ -602,6 +602,39 @@ $('invite').onclick = () => {
   paintIt();
   dlg.showModal();
 };
+$('publish').onclick = () => {
+  const dlg = $('dlg');
+  const go = async (e) => {
+    e.target.disabled = true;
+    if (await act('publish')) { await sync(); toast('Published'); }
+    paintIt();
+  };
+  const paintIt = () => {
+    const p = state.published;
+    const ready = Boolean(state.files['index.html']);
+    const link = p && `${state.site || location.origin}/p/${p.slug}`;
+    const now = Object.entries(state.files);
+    const same = p && now.length === Object.keys(p.files).length && now.every(([f, x]) => p.files[f] === x.v);
+    dlg.replaceChildren(h('div', { class: 'dbody' },
+      h('div', { class: 'dhead' }, h('h2', {}, p ? 'Your project is public' : 'Publish the project'), h('button', { class: 'btn small', onclick: () => dlg.close() }, 'Close')),
+      p ? [
+        h('p', {}, 'Anyone with this link can open it, without joining the room.'),
+        h('div', { class: 'copy' }, h('code', {}, link), h('button', { class: 'btn small main', onclick: () => copy(link) }, 'Copy link')),
+        h('p', {}, h('a', { href: link, target: '_blank', rel: 'noopener' }, 'Open the public page')),
+        h('p', {}, same ? `It shows the latest version, published ${ago(p.at)}.` : `It shows the version from ${ago(p.at)}. The project has changed since.`),
+        h('div', { class: 'pick' },
+          !same && h('button', { class: 'btn main', onclick: go, disabled: !ready }, 'Publish the latest version'),
+          h('button', { class: 'btn', onclick: async () => { if (confirm('Take the public page down? The link will stop working.') && await act('unpublish')) { await sync(); toast('The public page is down.'); } paintIt(); } }, 'Take it down')),
+        h('p', {}, 'The page stays up for 90 days after you last publish it.'),
+      ] : [
+        h('p', {}, 'Get a public link for judges, friends or anyone else. The page stays as it is until you publish again, so you can keep building.'),
+        h('p', {}, 'People see the pages and files of the project. They don’t see your messages, tasks or names.'),
+        ready ? h('button', { class: 'btn main', onclick: go }, 'Publish') : h('p', {}, h('b', {}, 'Add an index.html first. That is the page people will see.')),
+      ]));
+  };
+  paintIt();
+  dlg.showModal();
+};
 $('dlg').onclick = (e) => { if (e.target === $('dlg')) $('dlg').close(); };
 addEventListener('message', (e) => {
   if (e.source !== $('frame').contentWindow || typeof e.data?.potluckOpen !== 'string') return;
