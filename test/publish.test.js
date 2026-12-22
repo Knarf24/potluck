@@ -22,7 +22,7 @@ for (const [kind, make] of Object.entries(stores)) {
     const about = async (slug) => (await get(`/api/page/${slug}`)).json();
     const a = await post('/api/create', { name: 'Arcade', you: 'Ada' });
     const act = (action, more) => post('/api/room', { room: a.room, me: a.me, action, ...more }, a.token);
-    const up = (path, v) => post(`/api/upload?${new URLSearchParams({ room: a.room, me: a.me, path, base: v })}`, PNG, a.token);
+    const up = (path, v) => post(`/api/upload?${new URLSearchParams({ room: a.room, me: a.me, file: path, base: v })}`, PNG, a.token);
 
     assert.match((await act('publish')).error, /index\.html first/);
     await act('write', { path: 'index.html', base: 0, content: '<!doctype html><html><head><title>x</title></head><body><header>one</header><img src="/hero.png"><a href="/nope">n</a></body></html>' });

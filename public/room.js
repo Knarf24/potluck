@@ -557,7 +557,7 @@ async function addFiles(list) {
       const base = state.files[path]?.v ?? 0;
       if (text === null) {
         toast(`Uploading ${path}`);
-        const r = await fetch(`/api/upload?${new URLSearchParams({ room, me: me.me, path, base })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${me.token}` }, body: f });
+        const r = await fetch(`/api/upload?${new URLSearchParams({ room, me: me.me, file: path, base })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${me.token}` }, body: f });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { toast(d.error || 'The upload did not finish. Try again.'); continue; }
       } else if (!(await act('write', { path, content: text, base }))) continue;

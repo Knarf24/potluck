@@ -19,7 +19,7 @@ for (const [kind, make] of Object.entries(stores)) {
     };
     const a = await post('/api/create', { name: 'Art', you: 'Ada' });
     const act = (action, more) => post('/api/room', { room: a.room, me: a.me, action, ...more }, a.token);
-    const up = (path, bytes, v = 0, token = a.token) => post(`/api/upload?${new URLSearchParams({ room: a.room, me: a.me, path, base: v })}`, bytes, token);
+    const up = (path, bytes, v = 0, token = a.token) => post(`/api/upload?path=upload&${new URLSearchParams({ room: a.room, me: a.me, file: path, base: v })}`, bytes, token);
     const files = async () => (await act('sync', { rev: 0 })).state.files;
 
     assert.equal((await up('hero.png', PNG)).version, 1);
