@@ -35,6 +35,12 @@ Publish copies the project's files to a public link that anyone can open. It cha
 
 Anyone in the room can send the project to their own GitHub. Their browser talks to GitHub directly, with a token they make for it. The token is never sent to Potluck and is forgotten when the tab closes. Sending again adds a new commit. It deletes only files that Potluck sent earlier and that are gone from the project.
 
+## Team credits and finishing
+
+Team credits count finished tasks and file changes for each person, with their AI's work shown separately. Saving the same file again within 10 minutes counts once. The count can't see talking, planning or design, so each person can write their own part. Names appear on the public page only if the team turns that on.
+
+Finish collects the last steps: credits, the public page, a video and a Devpost post. Devpost has no public way to receive a project from another site, so Potluck prepares the text to copy.
+
 ## Sound on calls
 
 - The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.

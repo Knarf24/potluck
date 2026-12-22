@@ -45,7 +45,7 @@ label .field { font-weight: 400; margin-top: 4px; }
 .camper { display: block; width: 130px; margin: 0 auto; flex: none; transform-origin: 50% 100%; animation: breathe 3.6s infinite ease-in-out; }
 .seat:nth-child(even) .camper { animation-delay: -1.5s; }
 .seat { text-align: center; position: relative; line-height: 1.2; }
-.circle .seat p { position: relative; z-index: 1; width: fit-content; max-width: 100%; margin: 4px auto 0; padding: 4px 10px 5px; border-radius: 12px; background: rgb(24 16 44 / .74); }
+.circle .seat p { position: relative; z-index: 1; width: fit-content; max-width: 100%; margin: 4px auto 0; padding: 4px 7px 5px; border-radius: 12px; background: rgb(24 16 44 / .74); }
 .fire { position: relative; aspect-ratio: 1 / 1.05; }
 .pit { position: absolute; left: 0; bottom: 0; width: 100%; }
 .blaze { position: absolute; left: 19%; bottom: 15%; width: 62%; transform-origin: 50% 100%; transform: scale(var(--heat)); transition: transform 1.2s cubic-bezier(.2, 1.6, .4, 1); }
@@ -295,3 +295,19 @@ label.tick { display: flex; gap: 10px; align-items: start; cursor: pointer; }
 .ongit.behind { background: var(--lamp); color: #2a0f06; }
 .ongit a, .did a { color: inherit; font-weight: 700; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Team credits and finishing */
+h3 { margin: 0; font: 900 24px/1.05 Londrina, sans-serif; }
+.hint { font-size: 14px; line-height: 1.4; color: #4f3d22; }
+.team { display: grid; gap: 20px; }
+.team li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 14px; align-items: start; }
+.team li > div { display: grid; gap: 7px; }
+.team .camper { width: 74px; }
+.share { font: 900 30px/1 Londrina, sans-serif; }
+.meter { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--linen); }
+.meter .own, .dot.own { background: var(--ink); }
+.meter .ai, .dot.ai { background: var(--ember); }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; }
+.step { display: grid; gap: 10px; padding-top: 16px; border-top: 2px dashed #cfae76; }
+.did-it { font: 700 14px/1 Atkinson, sans-serif; margin-left: 10px; padding: 4px 10px; border-radius: 10px; background: #d9f0dc; color: #12351f; vertical-align: 3px; }
+.public nav { display: flex; gap: 12px; align-items: center; }

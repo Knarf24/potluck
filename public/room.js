@@ -3,6 +3,7 @@ import { buildPage, resolve } from './preview.js';
 import { Call } from './call.js';
 import { openConnect } from './connect.js';
 import { openGithub } from './github.js';
+import { openCredits, openFinish } from './finish.js';
 import { tidyName, isMedia, shrink } from './files.js';
 import { camper, draw, fire, stump } from './art.js';
 
@@ -641,6 +642,13 @@ $('github').onclick = () => {
     done: ({ repo, hidden, same }) => act('sentToGithub', { repo, hidden, same, files: sent }),
   });
 };
+const finishing = () => ({
+  me: me.me, act: async (...a) => { const r = await act(...a); await sync(); return r; }, getState: () => state,
+  publicLink: () => state.published && `${state.site || location.origin}/p/${state.published.slug}`,
+  open: (what) => { $('dlg').close(); $(what).click(); },
+});
+$('credits').onclick = () => openCredits($('dlg'), finishing());
+$('finish').onclick = () => openFinish($('dlg'), finishing());
 $('publish').onclick = () => {
   const dlg = $('dlg');
   const go = async (e) => {
