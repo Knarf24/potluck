@@ -17,6 +17,10 @@ try {
   if (!r.ok) throw Object.assign(new Error(d.error), { told: true });
   document.title = d.name;
   $('site').title = d.name;
+  const out = (href, text) => href && h('a', { href, target: '_blank', rel: 'noopener nofollow' }, text);
+  const more = [d.team && h('button', { class: 'link', onclick: () => team(d.team) }, 'Team'), !d.warn && out(d.links?.video, 'Video'), !d.warn && out(d.links?.devpost, 'Devpost')].filter(Boolean);
+  $('more').replaceChildren(...more);
+  $('more').hidden = !more.length;
   if (d.warn) {
     stop(h('h2', {}, 'People have reported this page'), h('p', {}, 'It may try to trick you. Don’t type passwords, card numbers or anything private.'),
       h('button', { class: 'btn', onclick: () => show(d.v) }, 'Show it anyway'));
@@ -24,6 +28,15 @@ try {
 } catch (e) {
   $('report').hidden = true;
   stop(h('h2', {}, 'Nothing to see here'), h('p', {}, e.told ? e.message : 'The page did not load. Check your connection and try again.'), h('a', { href: '/' }, 'Go to Potluck'));
+}
+
+function team(people) {
+  const dlg = $('dlg');
+  dlg.replaceChildren(h('div', { class: 'dbody' },
+    h('div', { class: 'dhead' }, h('h2', {}, 'The team'), h('button', { class: 'btn small', onclick: () => dlg.close() }, 'Close')),
+    people.map((p) => h('div', {}, h('h3', {}, p.name), h('p', {}, p.part || 'Was part of the team.'), h('p', { class: 'hint' }, `${p.share}% of the finished tasks and file changes`))),
+    h('p', { class: 'hint' }, 'The percentages leave out talking, planning and design.')));
+  dlg.showModal();
 }
 
 $('report').onclick = () => {

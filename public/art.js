@@ -1,9 +1,9 @@
-// The pictures around the camp. Each person's colour picks their animal. Files are in /art.
-const ANIMALS = { tomato: 'fox', blue: 'owl', mustard: 'frog', green: 'raccoon', plum: 'rabbit', teal: 'hedgehog' };
+// The pictures around the camp. Files are in /art. The server keeps the same list of animals.
+export const ANIMALS = ['fox', 'owl', 'frog', 'raccoon', 'rabbit', 'hedgehog', 'bear', 'cat', 'panda', 'deer', 'penguin', 'dog'];
 
 const img = (name, cls) => `<img class="${cls}" src="/art/${name}.webp" alt="" draggable="false">`;
 
-export const camper = (color) => img(ANIMALS[color] || 'fox', 'camper');
+export const camper = (animal) => img(ANIMALS.includes(animal) ? animal : 'fox', 'camper');
 export const stump = img('stump', 'stump');
 // Two copies of the flame move at different speeds. The second one burns in front of the logs.
 export const fire = `<div class="fire">${img('pit', 'pit')}<div class="blaze">${img('flame', 'f1')}${img('flame', 'f2')}</div></div>`;

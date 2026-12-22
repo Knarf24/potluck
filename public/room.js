@@ -3,6 +3,9 @@ import { buildPage, resolve } from './preview.js';
 import { Call } from './call.js';
 import { openConnect } from './connect.js';
 import { openGithub } from './github.js';
+import { openCredits, openFinish } from './finish.js';
+import { openAvatars, avatarChoice } from './avatars.js';
+import { openRecap } from './recap.js';
 import { tidyName, isMedia, shrink } from './files.js';
 import { camper, draw, fire, stump } from './art.js';
 
@@ -55,9 +58,17 @@ function apply(r) {
     near = near.filter((id) => id !== r.who);
     if (r.near1) near.push(r.who);
   }
+  if (r.state && !state) shareTz();
   if (r.state && !(state?.rev >= r.state.rev)) { if (state) lastActive = Date.now(); state = r.state; paint(); }
   else if (state && (people || $('bar').dataset.off)) { paintPeople(); paintBar(); }
   for (const s of r.signals || []) call.receive(s.from, s.data);
+}
+
+// Lets the reward cards tell night work from day work. Sent once, and again after a move.
+function shareTz() {
+  const tz = new Date().getTimezoneOffset(), key = `${slot}:tz`;
+  if (localStorage.getItem(key) === String(tz)) return;
+  raw('setTz', { tz }).then(() => localStorage.setItem(key, tz)).catch(() => {});
 }
 
 function sync(announce = false) {
@@ -154,8 +165,15 @@ function seatFor(m) {
   let s = seats.get(m.id);
   if (!s) {
     const lamp = h('div', { class: 'lamp' }), name = h('b'), note = h('span');
-    s = { lamp, name, note, el: h('div', { class: 'seat', 'data-c': m.color }, lamp, draw(camper(m.color)), h('p', {}, name, note)) };
+    const swap = m.id === me.me && h('button', { class: 'swap', 'aria-label': 'Change your avatar', onclick: () => openAvatars($('dlg'), finishing()) }, 'Change');
+    s = { lamp, name, note, camper: draw(camper(m.avatar)), avatar: m.avatar };
+    s.el = h('div', { class: 'seat', 'data-c': m.color }, lamp, h('div', { class: 'who' }, s.camper, swap), h('p', {}, name, note));
     seats.set(m.id, s);
+  }
+  if (s.avatar !== m.avatar) {
+    const next = draw(camper(m.avatar));
+    s.camper.replaceWith(next);
+    s.camper = next; s.avatar = m.avatar;
   }
   return s;
 }
@@ -476,6 +494,7 @@ let linked = 0;
 function callChanged() {
   if (!state) return;
   const n = [...call.peers.values()].filter((p) => p.pc.connectionState === 'connected').length;
+  if (n && !linked) raw('onCall').catch(() => {});
   if (n > linked) sync(true);
   linked = n;
   paintPeople(); paintBar();
@@ -641,6 +660,13 @@ $('github').onclick = () => {
     done: ({ repo, hidden, same }) => act('sentToGithub', { repo, hidden, same, files: sent }),
   });
 };
+const finishing = () => ({
+  me: me.me, act: async (...a) => { const r = await act(...a); await sync(); return r; }, getState: () => state,
+  publicLink: () => state.published && `${state.site || location.origin}/p/${state.published.slug}`,
+  open: (what) => { $('dlg').close(); if (what === 'recap') openRecap(state, me.me); else $(what).click(); },
+});
+$('credits').onclick = () => openCredits($('dlg'), finishing());
+$('finish').onclick = () => openFinish($('dlg'), finishing());
 $('publish').onclick = () => {
   const dlg = $('dlg');
   const go = async (e) => {
@@ -693,19 +719,20 @@ async function gate(problem) {
   let info;
   try { info = await post('/api/peek', { room, invite }); } catch (e) { return stop(e.message); }
   const input = h('input', { class: 'field', required: true, maxlength: 30, autocomplete: 'given-name' });
+  const choice = avatarChoice(info.members);
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   $('gate').replaceChildren(h('form', { class: 'card sheet', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      const d = await post('/api/join', { room, invite, you: input.value });
+      const d = await post('/api/join', { room, invite, you: input.value, avatar: choice.value() });
       me = { token: d.token, me: d.me };
       localStorage.setItem(slot, JSON.stringify(me));
       enter();
     } catch (x) { err.textContent = x.message; err.hidden = false; }
   } },
   h('h2', {}, info.name), info.goal && h('p', {}, info.goal),
-  h('div', { class: 'already' }, info.members.map((m) => h('div', { class: 'seat', 'data-c': m.color }, draw(camper(m.color)), h('p', {}, m.name)))),
-  h('label', {}, 'Your name', input), err, h('button', { class: 'btn main' }, 'Join the room')));
+  h('div', { class: 'already' }, info.members.map((m) => h('div', { class: 'seat', 'data-c': m.color }, draw(camper(m.avatar)), h('p', {}, m.name)))),
+  h('label', {}, 'Your name', input), choice.el, err, h('button', { class: 'btn main' }, 'Join the room')));
 }
 
 function enter() {
