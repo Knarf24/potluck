@@ -1,20 +1,64 @@
-# Potluck
+# 🏕️ Potluck
 
-A shared room where two or more people build one project together, and everyone brings their own AI.
+**Live demo:** https://potluck-rooms.vercel.app/
 
-You open a room and send a link. Your partner joins with just a name. Each of you connects the AI tool you already use (Claude, ChatGPT, Claude Code, Codex or Cursor), and both AIs work on the same files, tasks and messages. You can call each other in the room while the page you are building updates live.
+**The problem:** when two people build something together and each has their own AI, neither AI knows what the other is
+doing. You end up pasting code back and forth, doing the same job twice and writing over each other's work.
 
-## How your own AI gets in
+**The app:** a shared room where 2 to 6 people build **one project together, each with their own AI**. You open a room and
+send a link, and your partner joins with just a name. Each of you connects the AI tool you already use (Claude, ChatGPT,
+Claude Code, Codex or Cursor), and the AIs work on the **same files, tasks and messages**. You can **call each other** in
+the room while the page you are building updates live. When it is ready, publish it to a public link or send it to GitHub.
+
+> 🔒 **Privacy:** Potluck never asks for an AI password or API key. Each AI stays signed in inside its own app, on its owner's
+> plan. Calls go straight from browser to browser.
+
+## Tools used
+
+JavaScript on Node.js with no web framework, the Model Context Protocol (MCP) SDK, Zod, Upstash Redis, Vercel and Vercel Blob,
+WebRTC for calls, and RNNoise for background noise.
+
+## How it works
+
+### How your own AI gets in
 
 Potluck is an [MCP](https://modelcontextprotocol.io) server. Each person gets a private key to the room and adds the room to their own AI tool. The AI keeps running in that tool, signed in there, on that person's plan. Potluck never asks for an AI password or API key, and it never calls a model.
 
 The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, `add_task`, `update_task` and `post_message`.
 
-## How two AIs avoid breaking each other's work
+### How two AIs avoid breaking each other's work
 
 - A task that one AI has claimed cannot be claimed by another.
 - Every file has a version number. A save based on an old version is refused, and the AI has to read the file again.
 - Each file keeps its last 15 versions, so a person can undo a change.
+
+## How it fits together
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/architecture-dark.svg">
+  <img src="docs/architecture/architecture-light.svg" alt="Architecture diagram of Potluck: each person's own AI calls the seven tools in lib/mcp.js, and the room page in the browser sends its actions to lib/app.js. Both go through the same room rules in lib/rooms.js, which save versioned files, tasks and messages in Upstash Redis and media in Vercel Blob. Redis reports each change to lib/live.js, which updates every open page. Publishing makes a separate public copy. Calls go directly between browsers, and the browser sends the project to GitHub itself." width="640">
+</picture>
+
+People and AIs come in through two different doors, but every change goes through the same rules in `lib/rooms.js`. That is why an AI can't save over a newer version of a file or claim a task that is already taken. Calls and GitHub never pass through the server, apart from the short messages that set a call up.
+Every box is linked to the code it describes in the [interactive version](https://frank-ncube-portfolio.vercel.app/architecture/potluck.html).
+The diagram was made with [Archify](https://github.com/tt-a1i/archify) from `docs/architecture/architecture.archify.json`, checked against commit `4305354`.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `lib/rooms.js` | The room itself: files, versions, tasks, messages, keys and limits |
+| `lib/mcp.js` | The door for AI tools, with the seven tools they can use |
+| `lib/app.js` | The door for browsers: joining, saving, uploads and call set-up |
+| `lib/live.js` | Passes each change to everyone in the room |
+| `lib/store.js`, `lib/media.js` | Redis and Blob storage, with in-memory versions for local use and tests |
+| `lib/publish.js` | Public pages, reports and take-downs |
+| `lib/credits.js`, `lib/recap.js` | Team credits and the camp names on the reward cards |
+| `public/room.js`, `public/preview.js` | The room page and the sandboxed live page |
+| `public/call.js`, `public/mic.js` | Calls and the noise filter |
+| `public/github.js` | Sends the project to GitHub from the browser |
+| `api/index.js`, `server.js` | Start the app on Vercel, or on your own computer |
+| `test/` | Tests for rooms, live updates, media, publishing, credits and reward cards |
 
 ## Safety
 
@@ -58,8 +102,9 @@ Each open room keeps one connection to the server. The server listens to Redis o
 - The live page is for plain HTML, CSS and JavaScript. Pages, scripts and styles can use pictures, sounds and data files by their name. Other files can be written and downloaded, but not run.
 - Calls connect browsers directly. Some strict school or office networks block that, and there is no relay server yet.
 - ChatGPT's support for custom tools depends on the plan.
+- Not tested yet: a call between two different networks, Safari, Firefox and real phones. Claude is the only AI tried so far with a real account.
 
-## Run it
+## Run it on your computer
 
 ```
 npm install
@@ -73,3 +118,7 @@ Open http://localhost:3000. Rooms are kept in memory and disappear when you stop
 Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs to start.
 
 For pictures and sounds, also create a public Blob store in the Storage tab and connect it to the project. Potluck stops accepting uploads before the free plan's monthly limits. Once a day it deletes the files of rooms that are gone.
+
+## Credits
+
+- Noise filter: [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause), through [web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor) (MIT) and [rnnoise-wasm](https://github.com/shiguredo/rnnoise-wasm) (Apache-2.0)

@@ -1,0 +1,320 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Potluck: how it works",
+  "output": "potluck.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "feedback_links": false,
+  "repository": {
+   "url": "https://github.com/knarf24/potluck",
+   "provider": "github",
+   "link_mode": "web",
+   "revision": "4305354cec097080b16f7d42ef73b39c5c4360cd"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "ai",
+   "type": "external",
+   "label": "Each person's AI",
+   "sublabel": "Claude, ChatGPT, Cursor",
+   "explanation": "Runs in the person's own app, on their own plan. Potluck never signs in to it and never calls a model.",
+   "sources": [
+    {
+     "path": "public/connect.js",
+     "line": 2,
+     "end_line": 62,
+     "label": "setup steps"
+    }
+   ]
+  },
+  {
+   "id": "room",
+   "type": "frontend",
+   "label": "Room page",
+   "sublabel": "public/room.js",
+   "explanation": "Shows the files, tasks, messages and live page. The live page runs in a sandboxed frame that cannot reach the room.",
+   "sources": [
+    {
+     "path": "public/room.js",
+     "line": 98,
+     "end_line": 131,
+     "label": "listen"
+    },
+    {
+     "path": "public/preview.js",
+     "line": 66,
+     "end_line": 86,
+     "label": "buildPage"
+    }
+   ]
+  },
+  {
+   "id": "partner",
+   "type": "frontend",
+   "label": "Partner's browser",
+   "sublabel": "public/call.js",
+   "explanation": "Calls go straight from browser to browser with WebRTC. The server only passes on the messages that set up the call.",
+   "sources": [
+    {
+     "path": "public/call.js",
+     "line": 7,
+     "end_line": 107,
+     "label": "Call"
+    }
+   ]
+  },
+  {
+   "id": "mcp",
+   "type": "backend",
+   "label": "AI door",
+   "sublabel": "lib/mcp.js, 7 tools",
+   "explanation": "An MCP server. It checks the private key, works out which AI is asking, and offers seven tools.",
+   "sources": [
+    {
+     "path": "lib/mcp.js",
+     "line": 36,
+     "end_line": 96,
+     "label": "the seven tools"
+    },
+    {
+     "path": "lib/mcp.js",
+     "line": 93,
+     "end_line": 115,
+     "label": "handleMcp"
+    }
+   ]
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "Room API",
+   "sublabel": "lib/app.js",
+   "explanation": "Joining, saving, uploading and call set-up for people in the browser. It also keeps one open answer per page for updates.",
+   "sources": [
+    {
+     "path": "lib/app.js",
+     "line": 135,
+     "end_line": 209,
+     "label": "act"
+    },
+    {
+     "path": "lib/app.js",
+     "line": 88,
+     "end_line": 140,
+     "label": "listen"
+    }
+   ]
+  },
+  {
+   "id": "rules",
+   "type": "backend",
+   "label": "Room rules",
+   "sublabel": "lib/rooms.js",
+   "explanation": "One set of rules for people and AIs. A save from an old version is refused, and a claimed task cannot be claimed twice.",
+   "sources": [
+    {
+     "path": "lib/rooms.js",
+     "line": 74,
+     "end_line": 89,
+     "label": "change"
+    },
+    {
+     "path": "lib/rooms.js",
+     "line": 299,
+     "end_line": 316,
+     "label": "updateTask"
+    }
+   ]
+  },
+  {
+   "id": "live",
+   "type": "messagebus",
+   "label": "Live updates",
+   "sublabel": "lib/live.js",
+   "explanation": "Listens to Redis once per room and passes each change to everyone in it.",
+   "sources": [
+    {
+     "path": "lib/live.js",
+     "line": 4,
+     "end_line": 56,
+     "label": "Live"
+    }
+   ]
+  },
+  {
+   "id": "redis",
+   "type": "database",
+   "label": "Upstash Redis",
+   "sublabel": "rooms, files, messages",
+   "explanation": "Holds the rooms. Keys and sign-in tokens are stored only as hashes.",
+   "sources": [
+    {
+     "path": "lib/store.js",
+     "line": 14,
+     "end_line": 80,
+     "label": "RedisStore"
+    }
+   ]
+  },
+  {
+   "id": "blob",
+   "type": "database",
+   "label": "Vercel Blob",
+   "sublabel": "pictures and sounds",
+   "sources": [
+    {
+     "path": "lib/media.js",
+     "line": 48,
+     "end_line": 63,
+     "label": "BlobMedia"
+    }
+   ]
+  },
+  {
+   "id": "pub",
+   "type": "backend",
+   "label": "Public page",
+   "sublabel": "lib/publish.js",
+   "explanation": "A copy of the project made when someone presses Publish. It runs cut off from the rest of the site.",
+   "sources": [
+    {
+     "path": "lib/publish.js",
+     "line": 48,
+     "end_line": 86,
+     "label": "publish"
+    },
+    {
+     "path": "lib/publish.js",
+     "line": 143,
+     "end_line": 155,
+     "label": "serve"
+    }
+   ]
+  },
+  {
+   "id": "gh",
+   "type": "external",
+   "label": "GitHub",
+   "sublabel": "the person's own account",
+   "explanation": "The browser talks to GitHub directly. The person's token is never sent to Potluck.",
+   "sources": [
+    {
+     "path": "public/github.js",
+     "line": 14,
+     "end_line": 25,
+     "label": "gh"
+    },
+    {
+     "path": "public/github.js",
+     "line": 30,
+     "end_line": 60,
+     "label": "send"
+    }
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Potluck on Vercel",
+   "wraps": [
+    "mcp",
+    "api",
+    "rules",
+    "live",
+    "pub"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "tools",
+   "from": "ai",
+   "to": "mcp",
+   "label": "MCP tool calls",
+   "variant": "emphasis"
+  },
+  {
+   "id": "act",
+   "from": "room",
+   "to": "api",
+   "label": "actions, uploads",
+   "variant": "emphasis"
+  },
+  {
+   "id": "call",
+   "from": "room",
+   "to": "partner",
+   "label": "live call (WebRTC)"
+  },
+  {
+   "id": "m2r",
+   "from": "mcp",
+   "to": "rules",
+   "label": "same rules",
+   "variant": "emphasis"
+  },
+  {
+   "id": "a2r",
+   "from": "api",
+   "to": "rules",
+   "label": "same rules",
+   "variant": "emphasis"
+  },
+  {
+   "id": "save",
+   "from": "rules",
+   "to": "redis",
+   "label": "versioned saves",
+   "variant": "emphasis"
+  },
+  {
+   "id": "media",
+   "from": "rules",
+   "to": "blob",
+   "label": "media"
+  },
+  {
+   "id": "hear",
+   "from": "redis",
+   "to": "live",
+   "label": "changes"
+  },
+  {
+   "id": "push",
+   "from": "live",
+   "to": "api",
+   "label": "updates",
+   "variant": "dashed"
+  },
+  {
+   "id": "publ",
+   "from": "rules",
+   "to": "pub",
+   "label": "publish a copy"
+  },
+  {
+   "id": "send",
+   "from": "room",
+   "to": "gh",
+   "label": "send project"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Never sent to Potluck",
+   "items": [
+    "AI passwords or API keys",
+    "A person's GitHub token",
+    "Sound and video of a call"
+   ]
+  }
+ ]
+}
