@@ -58,7 +58,7 @@ export async function send({ name, hidden, about, message, files, last, sure }) 
     for (const p of last.paths) if (!paths.includes(p) && before.tree.some((t) => t.path === p && t.type === 'blob')) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
   }
   const made = await gh('POST', `${at}/git/trees`, { base_tree: parent.tree.sha, tree });
-  const out = { repo: repo.full_name, paths, url: `https://github.com/${repo.full_name}` };
+  const out = { repo: repo.full_name, hidden: repo.private, url: `https://github.com/${repo.full_name}` };
   if (made.sha === parent.tree.sha) return { ...out, same: true };
   const commit = await gh('POST', `${at}/git/commits`, { message, tree: made.sha, parents: [head.object.sha] });
   await gh('PATCH', `${at}/git/refs/${ref}`, { sha: commit.sha }).catch((e) => {
@@ -79,7 +79,8 @@ export function openGithub(dlg, { state, getFiles, done }) {
   hidden.onchange = aim;
   aim();
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
-  const go = h('button', { class: 'btn main' }, 'Send to GitHub');
+  const label = last ? 'Update GitHub' : 'Send to GitHub';
+  const go = h('button', { class: 'btn main' }, label);
   dlg.replaceChildren(h('form', { class: 'dbody', onsubmit: async (e) => {
     e.preventDefault();
     go.disabled = true; go.textContent = 'Sending'; err.hidden = true;
@@ -87,11 +88,12 @@ export function openGithub(dlg, { state, getFiles, done }) {
       token = key.value.trim();
       const r = await send({ name: name.value.trim(), hidden: hidden.checked, about: state.goal, message: note.value.trim(), files: await getFiles(), last, sure: (q) => confirm(q) });
       if (r) {
-        if (!r.same) await done(r);
+        await done(r);
         dlg.replaceChildren(h('div', { class: 'dbody' },
-          h('div', { class: 'dhead' }, h('h2', {}, r.same ? 'Nothing new to send' : 'It’s on GitHub'), h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Close')),
-          h('p', {}, r.same ? 'GitHub already has this version of the project.' : 'Send it again whenever the project changes.'),
-          h('p', {}, h('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.url.slice(8)))));
+          h('div', { class: 'dhead' }, h('h2', {}, r.same ? 'Nothing new to send' : 'Your project is on GitHub'), h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Close')),
+          h('p', {}, h('a', { class: 'btn main', href: r.url, target: '_blank', rel: 'noopener' }, 'Open it on GitHub')),
+          h('p', {}, r.same ? 'GitHub already has this version of the project.' : 'This is a copy. When the project changes, press Update GitHub under Files to send the new version.'),
+          r.hidden && h('p', {}, 'The repository is private, so only people you add to it on GitHub can open it.')));
         return;
       }
     } catch (x) {
@@ -99,9 +101,9 @@ export function openGithub(dlg, { state, getFiles, done }) {
       err.textContent = x.told ? x.message : 'That did not finish. Check your connection and try again.';
       err.hidden = false;
     }
-    go.disabled = false; go.textContent = 'Send to GitHub';
+    go.disabled = false; go.textContent = label;
   } },
-  h('div', { class: 'dhead' }, h('h2', {}, 'Send to GitHub'), h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Close')),
+  h('div', { class: 'dhead' }, h('h2', {}, label), h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Close')),
   last && h('p', {}, 'Last sent to ', h('a', { href: `https://github.com/${last.repo}`, target: '_blank', rel: 'noopener' }, last.repo), '.'),
   h('label', {}, 'Repository name', name),
   h('label', { class: 'tick' }, hidden, h('span', {}, 'If it’s new, make it private')),

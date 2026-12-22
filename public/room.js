@@ -252,11 +252,35 @@ function paintFiles() {
     const f = state.files[p];
     return h('li', {}, h('button', { class: 'filebtn', 'aria-current': String(view === 'code' && open === p), onclick: () => openFile(p) }, p + (draft?.path === p ? ' (not saved)' : ''), h('small', {}, `${who(f.by, f.ai)}, ${ago(f.at)}`)));
   }) : [h('li', { class: 'empty' }, 'No files yet.')]));
+  paintGithub();
+}
+
+const repoLink = (repo, text = repo) => h('a', { href: `https://github.com/${repo}`, target: '_blank', rel: 'noopener' }, text);
+
+// Where the project went on GitHub, and whether it changed since. Sending is by hand, so
+// this never says that the two are connected.
+function paintGithub() {
+  const g = state.github;
+  $('github').textContent = g ? 'Update GitHub' : 'Send to GitHub';
+  $('ongit').hidden = !g;
+  if (!g) return;
+  const now = Object.entries(state.files);
+  const n = now.filter(([p, f]) => (g.files ? g.files[p] !== f.v : f.at > g.at || !g.paths.includes(p))).length + g.paths.filter((p) => !Object.hasOwn(state.files, p)).length;
+  $('ongit').className = n ? 'ongit behind' : 'ongit';
+  $('ongit').replaceChildren(
+    h('b', {}, 'On GitHub: ', repoLink(g.repo, g.repo.split('/')[1])),
+    h('span', {}, `Sent by ${g.by === me.me ? 'you' : who(g.by)}${g.at ? `, ${ago(g.at)}` : ''}.${g.hidden ? ' The repository is private.' : ''}`),
+    h('span', {}, n ? `${n === 1 ? '1 file has' : `${n} files have`} changed since.` : 'It has the latest version.'));
 }
 
 let lastFeed = null, low = true;
 $('feed').onscroll = (e) => { const b = e.target; low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; readAll(); };
 new ResizeObserver(() => { if (low) $('feed').scrollTop = $('feed').scrollHeight; }).observe($('feed'));
+// The server writes these lines, so the name in brackets is always a repository.
+function didText(text) {
+  const [, start, repo] = /^((?:sent the project to|updated the project on) GitHub )\(([\w.-]+\/[\w.-]+)\)$/.exec(text) || [];
+  return repo ? [` ${start}(`, repoLink(repo), ')'] : [` ${text}`];
+}
 const lines = new Map(); // feed id -> its element
 let unread = 0, peekTimer;
 function paintFeed() {
@@ -272,7 +296,7 @@ function paintFeed() {
     const said = e.kind === 'say', mine = e.by === me.me && !e.ai;
     const el = said
       ? h('div', { class: mine ? 'said mine' : 'said', 'data-c': person(e.by)?.color }, h('b', {}, who(e.by, e.ai)), e.text)
-      : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ` ${e.text}`);
+      : h('div', { class: 'did' }, h('b', {}, who(e.by, e.ai)), ...didText(e.text));
     lines.set(e.id, el);
     box.append(el);
     if (said && !mine && !first) arrived(el, `${who(e.by, e.ai)}: ${e.text}`);
@@ -605,10 +629,16 @@ $('invite').onclick = () => {
 };
 $('github').onclick = () => {
   if (!Object.keys(state.files).length) return toast('There are no files to send yet.');
+  let sent; // the version of each file that goes out
   openGithub($('dlg'), {
     state,
-    getFiles: async () => { const all = []; for (const p of Object.keys(state.files)) all.push([p, await read(p)]); return all; },
-    done: ({ repo, paths }) => act('sentToGithub', { repo, paths }),
+    getFiles: async () => {
+      const all = [];
+      sent = {};
+      for (const p of Object.keys(state.files)) { const text = await read(p); if (text !== null) { all.push([p, text]); sent[p] = cache.get(p).version; } }
+      return all;
+    },
+    done: ({ repo, hidden, same }) => act('sentToGithub', { repo, hidden, same, files: sent }),
   });
 };
 $('publish').onclick = () => {

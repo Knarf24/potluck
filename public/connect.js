@@ -55,7 +55,7 @@ export function openConnect({ room, site, act, getMe }) {
     const base = `${site}/mcp`;
     dlg.replaceChildren(h('div', { class: 'dbody' }, head,
       h('div', { class: 'pick', role: 'group', 'aria-label': 'Which AI do you use?' }, Object.keys(tools).map((t) =>
-        h('button', { class: 'btn small', 'aria-pressed': String(t === pick), onclick: () => { pick = t; paint(); } }, t))),
+        h('button', { class: 'btn small', 'aria-pressed': String(t === pick), onclick: () => { pick = t; paint(); act('setApp', { app: t === 'Claude Code' ? 'Claude' : t }).then(paintStatus); } }, t))),
       ...tools[pick](`${base}/${key}`, key, base),
       status,
       h('div', {}, h('p', {}, 'Then tell your AI:'), row(SAY)),
