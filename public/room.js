@@ -36,7 +36,7 @@ function sync(beat = false) {
   if (beat) lastBeat = 0;
   if (busy) { again = true; return busy; }
   busy = (async () => {
-    const due = Date.now() - lastBeat > 20000;
+    const due = Date.now() - lastBeat > (call?.on ? 5000 : 20000);
     try {
       const r = await raw('sync', { rev: state?.rev ?? 0, beat: due, inCall: call?.on });
       if (due) lastBeat = Date.now();
