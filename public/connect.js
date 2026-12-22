@@ -13,9 +13,12 @@ const tools = {
     h('p', {}, 'Works on Claude’s free plan too, which allows one custom connector.')],
   ChatGPT: (url) => [
     h('ol', { class: 'how' },
-      h('li', {}, 'On chatgpt.com, open Settings and turn on Developer mode.'),
-      h('li', {}, 'Add a new custom MCP server and paste this private address. Choose no authentication:', row(url))),
-    h('p', {}, 'OpenAI limits this by plan. Some personal plans may only read the project, or not have the option. If yours can’t change files, use Codex instead.')],
+      h('li', {}, 'Open ', h('a', { href: 'https://chatgpt.com/plugins', target: '_blank', rel: 'noopener' }, 'chatgpt.com/plugins'), ' in a browser. Select the plus button, then Add custom MCP server. It may be called Create MCP App.'),
+      h('li', {}, 'Name it Potluck. Under Connection, paste this private address as the Server URL:', row(url)),
+      h('li', {}, 'For authentication, choose No authentication. The address already contains your key.'),
+      h('li', {}, 'Accept the warning, select Create as a plugin, and install it.'),
+      h('li', {}, 'In a new chat, type @ and pick Potluck before you write your message.')),
+    h('p', {}, 'ChatGPT asks you to confirm each change it makes. If you don’t see the option, your plan may not include it. Use Codex instead.')],
   'Claude Code': (url, key, base) => [h('p', {}, 'Run this in your terminal, then start Claude Code:'), row(`claude mcp add --transport http potluck ${base} --header "Authorization: Bearer ${key}"`)],
   Codex: (url) => [h('p', {}, 'Run this in your terminal, then start Codex:'), row(`codex mcp add potluck --url ${url}`)],
   Cursor: (url, key, base) => [h('p', {}, 'Put this in the file .cursor/mcp.json in your home folder. If the file already lists other servers, add only the potluck part:'),
@@ -30,8 +33,10 @@ export function openConnect({ room, site, act, getMe }) {
   const status = h('p', { class: 'wait', role: 'status' });
   const paintStatus = () => {
     const ai = getMe()?.ai;
-    status.className = ai?.seen ? 'wait ok' : 'wait';
-    status.textContent = ai?.seen ? `${ai.tool || 'Your AI'} is connected.` : 'Waiting for your AI. This turns green when it arrives.';
+    const name = pick === 'Claude Code' ? 'Claude' : pick;
+    const ok = ai?.tools.includes(name) || ai?.tools.includes('AI');
+    status.className = ok ? 'wait ok' : 'wait';
+    status.textContent = ok ? `${ai.tools.includes(name) ? name : 'Your AI'} is connected.` : `Waiting for ${name}. This turns green when it arrives.`;
   };
 
   const paint = () => {

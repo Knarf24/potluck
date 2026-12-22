@@ -5,9 +5,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { start } from '../server.js';
 import { MemoryStore, RedisStore, storeFromEnv } from '../lib/store.js';
-import { cleanPath } from '../lib/rooms.js';
+import { Rooms, cleanPath } from '../lib/rooms.js';
 import { siteFromEnv } from '../lib/app.js';
-import { toolName } from '../lib/mcp.js';
+import { toolName, whichTool } from '../lib/mcp.js';
 import { restShim } from './shim.js';
 
 const stores = { memory: async () => ({ store: new MemoryStore(), stop() {} }) };
@@ -85,12 +85,17 @@ for (const [kind, make] of Object.entries(stores)) {
     assert.equal((await claude('read_file', { path: 'index.html' })).content, '<h1>Hi é $& </h1>');
     assert.match((await claude('read_file', { path: 'constructor' })).error, /no file/);
 
+    // One person can use two AI tools with the same key, and each keeps its own name.
+    const chatgpt = await connect(ka.key, 'openai-mcp');
+    await chatgpt('add_task', { title: 'From ChatGPT' });
+    assert.deepEqual((await ada('sync', { rev: 0 })).state.members[0].ai.tools, ['Claude', 'ChatGPT']);
+
     // Many saves at once all land.
     await Promise.all(Array.from({ length: 6 }, (_, i) => (i % 2 ? ada : bo)('say', { text: `m${i}` })));
     const now = (await bo('sync', { rev: 0 })).state;
     assert.equal(now.feed.filter((e) => e.kind === 'say').length, 6);
-    assert.equal(now.members[0].ai.tool, 'Claude');
-    assert.equal(now.members[1].ai.tool, 'Cursor');
+    assert.equal(now.members[0].ai.tools.join(), 'Claude,ChatGPT');
+    assert.equal(now.members[1].ai.tools.join(), 'Cursor');
     assert.equal(now.files['index.html'].by, a.me);
 
     // Call messages reach the other person once.
@@ -121,7 +126,7 @@ test('file names stay inside the project', () => {
 });
 
 test('AI tools are named from what they call themselves', () => {
-  assert.equal(toolName('claude-code'), 'Claude Code');
+  assert.equal(toolName('claude-code'), 'Claude');
   assert.equal(toolName('codex-mcp-client'), 'Codex');
   assert.equal(toolName('openai-mcp'), 'ChatGPT');
   assert.equal(toolName('<b>x'), 'bx');
@@ -135,4 +140,22 @@ test('shared links use the main address of the hosted site', () => {
   assert.equal(siteFromEnv({ VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'example.com' }), 'https://example.com');
   assert.equal(siteFromEnv({ VERCEL_ENV: 'preview', VERCEL_PROJECT_PRODUCTION_URL: 'example.com' }), null);
   assert.equal(siteFromEnv({}), null);
+});
+
+test('each request is credited to the tool that sent it', () => {
+  const tools = { Claude: 1, ChatGPT: 2 };
+  const call = (name) => ({ method: 'tools/call', params: name ? { _meta: { 'io.modelcontextprotocol/clientInfo': { name } } } : {} });
+  assert.equal(whichTool({ headers: {} }, call('Anthropic/ClaudeAI'), tools), 'Claude');
+  assert.equal(whichTool({ headers: { 'user-agent': 'Claude-User' } }, call(), tools), 'Claude');
+  assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools), 'ChatGPT');
+  assert.equal(whichTool({ headers: {} }, call(), {}), 'AI');
+});
+
+test('a room saved by the first version still opens', async () => {
+  const store = new MemoryStore();
+  const old = { id: 'r', name: 'Old', members: [{ id: 'm', name: 'Ada', ai: { keyHash: 'k', tool: 'Claude Code', seen: 5 } }, { id: 'n', name: 'Bo', ai: { keyHash: 'j', tool: null, seen: 0 } }], files: { a: { ai: 'Claude Code', hist: [] } }, tasks: [], feed: [{ ai: 'Claude Code' }] };
+  await store.set('room:r', JSON.stringify(old), 60);
+  const v = new Rooms(store).view(await new Rooms(store).load('r'));
+  assert.deepEqual(v.members.map((m) => m.ai.tools), [['Claude'], []]);
+  assert.equal(v.feed[0].ai, 'Claude');
 });

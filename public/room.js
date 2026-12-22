@@ -87,7 +87,7 @@ function paintPeople() {
     const showing = stream?.getVideoTracks().length && (mine || peer.camera);
     const v = stream && videoFor(m.id, stream, mine);
     if (v) v.style.opacity = showing ? 1 : 0;
-    const note = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : m.ai?.seen ? `with ${m.ai.tool || 'an AI'}` : 'no AI yet';
+    const note = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : m.ai?.tools.length ? `with ${m.ai.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ')}` : 'no AI yet';
     return h('div', { class: `dish${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}`, 'data-c': m.color },
       h('div', { class: 'plate' }, h('div', { class: 'food', 'aria-hidden': 'true' }, m.name[0].toUpperCase()), v),
       h('div', { class: 'tape' }, mine ? `${m.name} (you)` : m.name, h('small', {}, note)));
@@ -260,7 +260,7 @@ function paint() {
   $('goal').textContent = state.goal;
   $('goal').title = state.goal;
   $('bring').hidden = false;
-  $('bring').textContent = person(me.me)?.ai?.seen ? 'Your AI' : 'Bring your AI';
+  $('bring').textContent = person(me.me)?.ai?.tools.length ? 'Your AI' : 'Bring your AI';
   paintPeople(); paintBar(); paintTasks(); paintFiles(); paintFeed(); paintStage();
   if ($('dlg').open) paintConnect?.();
 }
