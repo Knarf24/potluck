@@ -15,13 +15,18 @@ export function openCredits(dlg, { me, act, getState }) {
       h('ul', { class: 'team' }, c.people.map((p) => {
         const m = members.find((x) => x.id === p.id), mine = p.id === me;
         const own = p.own.tasks + p.own.changes, ai = p.ai.tasks + p.ai.changes;
-        const name = m.ai?.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ') || 'an AI';
+        // Each AI on its own. Work from before Potluck kept them apart is left over at the end.
+        const each = Object.entries(p.by || {}).filter(([, w]) => w.tasks + w.changes);
+        const rest = { tasks: p.ai.tasks, changes: p.ai.changes };
+        for (const [, w] of each) { rest.tasks -= w.tasks; rest.changes -= w.changes; }
+        const left = Math.max(0, rest.tasks) + Math.max(0, rest.changes);
+        const byAi = [...each.map(([t, w]) => [t === 'AI' ? 'an AI' : t, w]), ...(left ? [[each.length ? 'an AI, earlier' : m.ai?.tools[0] && m.ai.tools.length === 1 && m.ai.tools[0] !== 'AI' ? m.ai.tools[0] : 'an AI', { tasks: Math.max(0, rest.tasks), changes: Math.max(0, rest.changes) }]] : [])];
         const box = editing && mine && h('textarea', { class: 'field', rows: 3, maxlength: 300, 'aria-label': 'Your part in the project' });
         if (box) box.value = p.part;
         return h('li', { 'data-c': m.color }, draw(camper(m.avatar)), h('div', {},
           h('div', { class: 'dhead' }, h('h3', {}, mine ? `${m.name} (you)` : m.name), h('b', { class: 'share' }, `${p.share}%`)),
           h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { class: 'own', style: `width:${c.total ? (100 * own) / c.total : 0}%` }), h('i', { class: 'ai', style: `width:${c.total ? (100 * ai) / c.total : 0}%` })),
-          h('p', { class: 'hint' }, h('i', { class: 'dot own' }), `By hand: ${work(p.own)}. `, h('i', { class: 'dot ai' }), `With ${name}: ${work(p.ai)}.`),
+          h('p', { class: 'hint' }, h('span', {}, h('i', { class: 'dot own' }), `By hand: ${work(p.own)}. `), byAi.map(([t, w]) => h('span', {}, h('i', { class: 'dot ai' }), `With ${t}: ${work(w)}. `))),
           box ? [box, h('div', { class: 'pick' },
             h('button', { class: 'btn small main', onclick: async () => { if (await act('setPart', { part: box.value })) { editing = false; paint(); } } }, 'Save'),
             h('button', { class: 'btn small', onclick: () => { editing = false; paint(); } }, 'Cancel'))]
@@ -41,7 +46,7 @@ export function devpostText(s, link) {
   const name = (id) => s.members.find((m) => m.id === id)?.name;
   const done = s.tasks.filter((t) => t.status === 'done').map((t) => `- ${t.title}`);
   const next = s.tasks.filter((t) => t.status !== 'done').map((t) => `- ${t.title}`);
-  const ais = s.members.filter((m) => m.ai?.tools.length).map((m) => `${m.name} worked with ${m.ai.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ')}.`);
+  const ais = s.members.filter((m) => m.ai?.tools.length).map((m) => `${m.name} worked with ${m.ai.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`);
   const parts = s.credits.people.filter((p) => p.part).map((p) => `- ${name(p.id)}: ${p.part}`);
   const part = (title, ...lines) => `## ${title}\n\n${lines.filter(Boolean).join('\n\n')}`;
   const built = [...new Set([...Object.keys(s.files).map((p) => KINDS[p.split('.').at(-1).toLowerCase()]), ...s.members.flatMap((m) => m.ai?.tools || []).filter((t) => t !== 'AI').map((t) => t.toLowerCase())].filter(Boolean))].slice(0, 25);
