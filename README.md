@@ -31,6 +31,10 @@ Publish copies the project's files to a public link that anyone can open. It cha
 - A bar outside the page says it was made by visitors and has a Report button. After reports from 3 different networks, visitors see a warning first. After 10, the page is taken down and that room can't publish again.
 - To take a page down yourself, delete the key `pub:<the code in the link>` in the Redis console.
 
+## Send to GitHub
+
+Anyone in the room can send the project to their own GitHub. Their browser talks to GitHub directly, with a token they make for it. The token is never sent to Potluck and is forgotten when the tab closes. Sending again adds a new commit. It deletes only files that Potluck sent earlier and that are gone from the project.
+
 ## Sound on calls
 
 - The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.

@@ -2,6 +2,7 @@ import { $, h, toast, copy, ago, zip } from './ui.js';
 import { buildPage, resolve } from './preview.js';
 import { Call } from './call.js';
 import { openConnect } from './connect.js';
+import { openGithub } from './github.js';
 import { tidyName, isMedia, shrink } from './files.js';
 import { camper, draw, fire, stump } from './art.js';
 
@@ -601,6 +602,14 @@ $('invite').onclick = () => {
   };
   paintIt();
   dlg.showModal();
+};
+$('github').onclick = () => {
+  if (!Object.keys(state.files).length) return toast('There are no files to send yet.');
+  openGithub($('dlg'), {
+    state,
+    getFiles: async () => { const all = []; for (const p of Object.keys(state.files)) all.push([p, await read(p)]); return all; },
+    done: ({ repo, paths }) => act('sentToGithub', { repo, paths }),
+  });
 };
 $('publish').onclick = () => {
   const dlg = $('dlg');
