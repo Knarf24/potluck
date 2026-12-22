@@ -7,7 +7,7 @@ doing. You end up pasting code back and forth, doing the same job twice and writ
 
 **The app:** a shared room where 2 to 6 people build **one project together, each with their own AI**. You open a room and
 send a link, and your partner joins with just a name. Each of you connects the AI tool you already use (Claude, ChatGPT,
-Claude Code, Codex, Cursor, Gemini or Grok), and the AIs work on the **same files, tasks and messages**. You can **call each other** in
+Claude Code, Codex, Cursor or another one), and the AIs work on the **same files, tasks and messages**. You can **call each other** in
 the room while the page you are building updates live. When it is ready, publish it to a public link or send it to GitHub.
 
 > 🔒 **Privacy:** Potluck never asks for an AI password or API key. Each AI stays signed in inside its own app, on its owner's
@@ -22,7 +22,7 @@ WebRTC for calls, and RNNoise for background noise.
 
 ### How your own AI gets in
 
-Potluck is an [MCP](https://modelcontextprotocol.io) server. Each person gets a private key to the room and adds the room to their own AI tool. The AI keeps running in that tool, signed in there, on that person's plan. Potluck never asks for an AI password or API key, and it never calls a model. One person can connect several AIs, such as Claude, ChatGPT, Gemini and Grok, and switch between them. The room shows which ones each person uses and credits each for its own work.
+Potluck is an [MCP](https://modelcontextprotocol.io) server. Each person gets a private key to the room and adds the room to their own AI tool. The AI keeps running in that tool, signed in there, on that person's plan. Potluck never asks for an AI password or API key, and it never calls a model. One person can connect several AIs, such as Claude and ChatGPT, and switch between them. The room shows which ones each person uses and credits each for its own work. AIs that aren't listed can join too, if their app accepts a custom MCP server.
 
 The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, `add_task`, `update_task` and `post_message`.
 

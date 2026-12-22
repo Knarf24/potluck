@@ -366,3 +366,4 @@ h3 { margin: 0; font: 900 24px/1.05 Londrina, sans-serif; }
 .ais b::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; background: var(--leaf); vertical-align: 2px; }
 .ais .pick { flex-basis: 100%; align-items: center; }
 .team .hint span { display: inline-block; margin-right: 12px; }
+.then:empty { display: none; }

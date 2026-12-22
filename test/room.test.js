@@ -79,7 +79,7 @@ for (const [kind, make] of Object.entries(stores)) {
     assert.deepEqual((await ada('sync', { rev: 0 })).state.members[0].ai.tools, ['ChatGPT', 'Claude']);
 
     // An AI that gives no name we know is named by the end of its address.
-    const grok = await connect(`${ka.key}/grok`, 'mcp');
+    const grok = await connect(`${ka.key}/Grok`, 'mcp');
     await grok('add_task', { title: 'From Grok' });
     let ai = (await ada('sync', { rev: 0 })).state;
     assert.equal(ai.feed.at(-1).ai, 'Grok');
@@ -158,10 +158,14 @@ test('each request is credited to the tool that sent it', () => {
   assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools), 'ChatGPT');
   assert.equal(whichTool({ headers: {} }, call(), {}), 'AI');
   assert.equal(whichTool({ headers: { 'user-agent': 'curl/8.5.0' } }, call(), { Claude: 1 }, 'ChatGPT'), 'AI');
-  assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools, 'ChatGPT', 'gemini'), 'Gemini');
+  assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools, 'ChatGPT', 'codex'), 'Codex');
   assert.equal(whichTool({ headers: {} }, call('mcp'), tools, null, 'grok'), 'Grok');
+  assert.equal(whichTool({ headers: {} }, call('cursor'), tools, null, 'Le-Chat'), 'Le Chat');
+  assert.equal(whichTool({ headers: {} }, call(), tools, null, encodeURIComponent('Чат-2')), 'Чат 2');
+  assert.equal(whichTool({ headers: {} }, call('mcp'), tools, null, '__proto__'), 'proto');
+  assert.equal(whichTool({ headers: {} }, call(), {}, null, '%E0%A4%A'), 'E0 A4 A');
   assert.equal(whichTool({ headers: {} }, call('claude-ai'), tools, null, 'chatgpt'), 'Claude');
-  assert.equal(whichTool({ headers: {} }, call(), {}, null, 'constructor'), 'AI');
+  assert.equal(whichTool({ headers: {} }, call(), {}, null, 'AI'), 'AI');
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1 } } }), ['AI']);
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 } } }), ['Claude']);
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 }, app: 'ChatGPT' } }).toSorted(), ['ChatGPT', 'Claude']);

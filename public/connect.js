@@ -21,26 +21,18 @@ const apps = {
       'Accept the warning, select Create as a plugin, and install it.',
       'In a new chat, type @ and pick Potluck before you write your message.'),
     h('p', {}, 'ChatGPT asks you to confirm each change it makes. If you don’t see the option, your plan may not include it. Use Codex instead.')],
-  Gemini: ({ link }) => [
-    h('p', {}, h('b', {}, 'In the Gemini app')),
-    steps(['On a computer, open ', out('https://gemini.google.com', 'gemini.google.com'), '. Go to Settings, then Connected Apps. It may be under Personal Intelligence.'],
-      ['Under Custom apps, add a custom app and paste this private address:', row(link('gemini'))],
-      'In a new chat, type @ and pick Potluck before you write your message.'),
-    h('p', {}, 'Google offers this in English to adults in the US with a personal Google account and History turned on. If Gemini asks you to sign in to Potluck, it can’t connect this way. Use Antigravity instead.'),
-    h('p', {}, h('b', {}, 'In Google Antigravity')),
-    h('p', {}, 'Put this in the file .gemini/config/mcp_config.json in your home folder. If the file already lists other servers, add only the potluck part:'),
-    row(JSON.stringify({ mcpServers: { potluck: { serverUrl: link('gemini') } } }, null, 2))],
-  Grok: ({ link }) => [
-    steps(['Open ', out('https://grok.com/connectors', 'grok.com/connectors'), '. Choose New Connector, then Custom.'],
-      ['Name it Potluck, and paste this private address as the server URL:', row(link('grok'))],
-      'If it asks how to sign in, choose none. The address already contains your key.',
-      'Turn Potluck on in a new chat before you write your message.'),
-    h('p', {}, 'If you don’t see Custom, your Grok plan may not include it. In Grok Bot, choose Connect apps, then Add a custom connector, and paste the same address.')],
   Cursor: ({ key, base }) => [h('p', {}, 'Put this in the file .cursor/mcp.json in your home folder. If the file already lists other servers, add only the potluck part:'),
     row(JSON.stringify({ mcpServers: { potluck: { url: base, headers: { Authorization: `Bearer ${key}` } } } }, null, 2))],
   'Claude Code': ({ key, base }) => [h('p', {}, 'Run this in your terminal, then start Claude Code:'), row(`claude mcp add --transport http potluck ${base} --header "Authorization: Bearer ${key}"`)],
   Codex: ({ link }) => [h('p', {}, 'Run this in your terminal, then start Codex:'), row(`codex mcp add potluck --url ${link('codex')}`)],
 };
+const OTHER = 'Another AI';
+// The name goes into the address, so the room can show it.
+const tagOf = (name) => encodeURIComponent(name.replace(/[^\p{L}\p{N}\p{M}.]+/gu, ' ').trim().slice(0, 24).trim().replaceAll(' ', '-'));
+const anyApp = (address) => [
+  steps('In that app’s settings, look for Connectors, Apps or MCP servers, and add a custom one.',
+    ['Name it Potluck, and paste this private address as its URL:', row(address)],
+    'If it asks how to sign in, choose none. The address already contains your key.')];
 const nameOf = (app) => (app === 'Claude Code' ? 'Claude' : app);
 
 export function openConnect({ room, site, act, getMe }) {
@@ -49,13 +41,18 @@ export function openConnect({ room, site, act, getMe }) {
   const mine = () => getMe()?.ai?.tools || [];
   let pick = Object.keys(apps).find((a) => !mine().includes(nameOf(a))) || 'Claude';
 
+  let typed = '';
+  const picked = () => (pick === OTHER ? decodeURIComponent(tagOf(typed)).replaceAll('-', ' ') : nameOf(pick));
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
   const list = h('div'), status = h('p', { class: 'wait', role: 'status' });
   const buttons = h('div', { class: 'pick', role: 'group', 'aria-label': 'Which AI do you want to add?' });
   let shown = '';
   // Runs again each time the room changes, so a new AI shows up here by itself.
   const paintStatus = () => {
-    const ai = getMe()?.ai, tools = mine(), name = nameOf(pick);
-    const ok = tools.includes(name);
+    const ai = getMe()?.ai, tools = mine(), name = picked();
+    const ok = tools.some((t) => same(t, name));
+    status.hidden = !name;
     status.className = ok ? 'wait ok' : 'wait';
     status.textContent = ok ? `${name} is connected.` : `Waiting for ${name}. This turns green when it arrives.`;
     const print = JSON.stringify([ai?.seen, tools, pick]);
@@ -65,10 +62,10 @@ export function openConnect({ room, site, act, getMe }) {
     list.replaceChildren(...(tools.length ? [h('ul', { class: 'ais' }, [...tools, ...unnamed].map((t) => {
       const at = ai.seen[t] || ai.seen.AI;
       return h('li', {}, h('b', {}, t === 'AI' ? 'An AI that didn’t say its name' : t), h('span', {}, `Last used ${ago(at)}`),
-        t === 'AI' && h('div', { class: 'pick' }, 'Which one is it?', ['Claude', 'ChatGPT', 'Gemini', 'Grok', 'Codex', 'Cursor'].map((a) =>
+        t === 'AI' && h('div', { class: 'pick' }, 'Which one is it?', ['Claude', 'ChatGPT', 'Codex', 'Cursor'].map((a) =>
           h('button', { class: 'btn small', onclick: () => act('setApp', { app: a }).then(paintStatus) }, a))));
     }))] : []));
-    buttons.replaceChildren(...Object.keys(apps).map((a) => h('button', { class: 'btn small', 'aria-pressed': String(a === pick), onclick: () => { pick = a; paint(); } }, a)));
+    buttons.replaceChildren(...[...Object.keys(apps), OTHER].map((a) => h('button', { class: 'btn small', 'aria-pressed': String(a === pick), onclick: () => { pick = a; paint(); } }, a)));
   };
 
   const off = () => h('button', { class: 'link', onclick: async () => {
@@ -93,10 +90,20 @@ export function openConnect({ room, site, act, getMe }) {
         ai && h('p', {}, off())));
       return;
     }
-    const base = `${site}/mcp`;
+    const base = `${site}/mcp`, link = (tag) => `${base}/${key}/${tag}`;
+    // For any other AI, the steps appear once it has a name.
+    const other = () => {
+      const then = h('div', { class: 'then' });
+      const show = () => { then.replaceChildren(...(tagOf(typed) ? anyApp(link(tagOf(typed))) : [])); paintStatus(); };
+      const input = h('input', { class: 'field', maxlength: 24, placeholder: 'Such as Gemini or Grok', oninput: (e) => { typed = e.target.value; show(); } });
+      input.value = typed;
+      show();
+      return [h('p', {}, 'You can use any AI app that lets you add your own connector. The app may call it a custom app or an MCP server. If yours has no such setting, or won’t connect without signing in to Potluck, it can’t join.'),
+        h('label', {}, 'What is your AI called?', input), then];
+    };
     dlg.replaceChildren(h('div', { class: 'dbody' }, head, list, several,
-      h('h3', {}, any ? 'Add another AI' : 'Which AI do you use?'), buttons, status,
-      ...apps[pick]({ key, base, link: (tag) => `${base}/${key}/${tag}` }),
+      h('h3', {}, any ? 'Add another AI' : 'Which AI do you use?'), buttons,
+      ...(pick === OTHER ? [...other(), status] : [status, ...apps[pick]({ key, base, link })]),
       h('div', {}, h('p', {}, 'Then tell your AI:'), row(SAY)),
       h('p', {}, 'Keep these addresses private. Anyone who has one can change this project as you. ', off())));
   };
