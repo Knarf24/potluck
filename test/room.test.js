@@ -1,25 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { start } from '../server.js';
-import { MemoryStore, RedisStore, storeFromEnv } from '../lib/store.js';
+import { MemoryStore, storeFromEnv } from '../lib/store.js';
 import { Rooms, cleanPath } from '../lib/rooms.js';
 import { network, siteFromEnv } from '../lib/app.js';
 import { toolName, whichTool } from '../lib/mcp.js';
-import { restShim } from './shim.js';
-
-const stores = { memory: async () => ({ store: new MemoryStore(), stop() {} }) };
-if (spawnSync('redis-server', ['--version']).status === 0) {
-  stores.redis = async () => {
-    const port = 20000 + Math.floor(Math.random() * 20000);
-    const proc = spawn('redis-server', ['--port', port, '--save', '', '--appendonly', 'no'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    await new Promise((ok) => proc.stdout.on('data', (d) => String(d).includes('Ready to accept') && ok()));
-    const shim = await restShim(port);
-    return { store: new RedisStore(`http://127.0.0.1:${shim.address().port}`, 'x'), stop() { shim.close(); proc.kill(); } };
-  };
-}
+import { stores } from './stores.js';
 
 for (const [kind, make] of Object.entries(stores)) {
   test(`two people and two AI tools share a room (${kind})`, async (t) => {
