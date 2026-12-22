@@ -358,3 +358,12 @@ h3 { margin: 0; font: 900 24px/1.05 Londrina, sans-serif; }
 .hand button { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 14px; }
 .hand img { display: block; width: clamp(130px, 14vw, 210px); }
 .hand button:hover { translate: 0 -6px; }
+
+/* The AIs someone has connected */
+.ais { display: grid; gap: 8px; }
+.ais li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 10px 14px; border-radius: 14px; background: #d9f0dc; color: #12351f; }
+.ais b { font: 900 22px/1.1 Londrina, sans-serif; }
+.ais b::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; background: var(--leaf); vertical-align: 2px; }
+.ais .pick { flex-basis: 100%; align-items: center; }
+.team .hint span { display: inline-block; margin-right: 12px; }
+.then:empty { display: none; }

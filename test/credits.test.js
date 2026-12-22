@@ -26,6 +26,14 @@ test('credits count people and their AIs apart, and survive a full chat', async 
   assert.deepEqual(v.credits.people.map((p) => p.share), [33, 67, 0]);
   assert.equal(of(v, b).part, 'Finished “Build the form”. Worked on style.css.');
 
+  // Someone who switches AIs sees each one's work on its own, also after rebuilding from the chat.
+  await rooms.write(a.room, { member: c.me, ai: 'ChatGPT' }, 'c.css', '1', 0);
+  await rooms.write(a.room, { member: c.me, ai: 'Gemini' }, 'c.css', '2', 1);
+  assert.deepEqual(of(await see(), c).by, { ChatGPT: { tasks: 0, changes: 1 }, Gemini: { tasks: 0, changes: 1 } });
+  await rooms.change(a.room, (r) => { for (const p of Object.values(r.credits.people)) delete p.by; });
+  assert.equal(of(await see(), c).by.Gemini.changes, 1);
+  await rooms.change(a.room, (r) => { r.feed = r.feed.filter((e) => e.by !== c.me); delete r.credits; });
+
   // Putting it back and finishing it yourself moves the credit. Rebuilding from the chat agrees.
   await rooms.updateTask(a.room, ada, t.id, 'todo');
   await rooms.updateTask(a.room, ada, t.id, 'done');

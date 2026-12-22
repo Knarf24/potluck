@@ -76,13 +76,26 @@ for (const [kind, make] of Object.entries(stores)) {
     // One person can use two AI tools with the same key, and each keeps its own name.
     const chatgpt = await connect(ka.key, 'openai-mcp');
     await chatgpt('add_task', { title: 'From ChatGPT' });
-    assert.deepEqual((await ada('sync', { rev: 0 })).state.members[0].ai.tools, ['Claude', 'ChatGPT']);
+    assert.deepEqual((await ada('sync', { rev: 0 })).state.members[0].ai.tools, ['ChatGPT', 'Claude']);
+
+    // An AI that gives no name we know is named by the end of its address.
+    const grok = await connect(`${ka.key}/Grok`, 'mcp');
+    await grok('add_task', { title: 'From Grok' });
+    let ai = (await ada('sync', { rev: 0 })).state;
+    assert.equal(ai.feed.at(-1).ai, 'Grok');
+    assert.equal(ai.members[0].ai.tools[0], 'Grok');
+
+    // A key from a second device leaves the first one working, and switching off stops both.
+    const kc = await ada('newKey');
+    const phone = await connect(kc.key, 'claude-ai');
+    assert.equal((await phone('get_project')).you_work_for, 'Ada');
+    assert.equal((await grok('get_project')).you_work_for, 'Ada');
 
     // Many saves at once all land.
     await Promise.all(Array.from({ length: 6 }, (_, i) => (i % 2 ? ada : bo)('say', { text: `m${i}` })));
     const now = (await bo('sync', { rev: 0 })).state;
     assert.equal(now.feed.filter((e) => e.kind === 'say').length, 6);
-    assert.equal(now.members[0].ai.tools.join(), 'Claude,ChatGPT');
+    assert.equal(now.members[0].ai.tools.toSorted().join(), 'ChatGPT,Claude,Grok');
     assert.equal(now.members[1].ai.tools.join(), 'Cursor');
     assert.equal(now.files['index.html'].by, a.me);
 
@@ -99,11 +112,12 @@ for (const [kind, make] of Object.entries(stores)) {
     assert.deepEqual(call.near, [a.me]);
     assert.equal(call.here[a.me], 'call');
 
-    // A key that is switched off stops working. So does a replaced one.
+    // A key that is switched off stops working, on every device.
     await bo('dropKey');
     await assert.rejects(cursor('get_project'));
-    await ada('newKey');
+    await ada('dropKey');
     await assert.rejects(claude('get_project'));
+    await assert.rejects(phone('get_project'));
 
     // Deleting a file and replacing the invite link.
     await ada('delete', { path: 'index.html' });
@@ -144,9 +158,17 @@ test('each request is credited to the tool that sent it', () => {
   assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools), 'ChatGPT');
   assert.equal(whichTool({ headers: {} }, call(), {}), 'AI');
   assert.equal(whichTool({ headers: { 'user-agent': 'curl/8.5.0' } }, call(), { Claude: 1 }, 'ChatGPT'), 'AI');
+  assert.equal(whichTool({ headers: { 'user-agent': 'node' } }, call(), tools, 'ChatGPT', 'codex'), 'Codex');
+  assert.equal(whichTool({ headers: {} }, call('mcp'), tools, null, 'grok'), 'Grok');
+  assert.equal(whichTool({ headers: {} }, call('cursor'), tools, null, 'Le-Chat'), 'Le Chat');
+  assert.equal(whichTool({ headers: {} }, call(), tools, null, encodeURIComponent('Чат-2')), 'Чат 2');
+  assert.equal(whichTool({ headers: {} }, call('mcp'), tools, null, '__proto__'), 'proto');
+  assert.equal(whichTool({ headers: {} }, call(), {}, null, '%E0%A4%A'), 'E0 A4 A');
+  assert.equal(whichTool({ headers: {} }, call('claude-ai'), tools, null, 'chatgpt'), 'Claude');
+  assert.equal(whichTool({ headers: {} }, call(), {}, null, 'AI'), 'AI');
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1 } } }), ['AI']);
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 } } }), ['Claude']);
-  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 }, app: 'ChatGPT' } }), ['Claude', 'ChatGPT']);
+  assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, Claude: 1 }, app: 'ChatGPT' } }).toSorted(), ['ChatGPT', 'Claude']);
   assert.deepEqual(toolsOf({ ai: { tools: { AI: 1, ChatGPT: 1 }, app: 'ChatGPT' } }), ['ChatGPT']);
 });
 

@@ -187,12 +187,15 @@ function paintPeople() {
     const showing = Boolean(stream?.getVideoTracks().length && (mine || peer.camera));
     // The video element also carries the sound, so it stays in place when the camera is off.
     const v = stream && videoFor(m.id, stream, mine || call.silent);
-    const busy = state.tasks.some((t) => t.status === 'doing' && t.who === m.id && t.ai);
-    const tools = m.ai?.tools.map((t) => (t === 'AI' ? 'an AI' : t)).join(' and ');
+    const busy = state.tasks.findLast((t) => t.status === 'doing' && t.who === m.id && t.ai);
+    // The AI used last, and how many others this person has connected.
+    const all = (m.ai?.tools || []).map((t) => (t === 'AI' ? 'an AI' : t));
+    const tools = all.length > 1 ? `${all[0]} +${all.length - 1}` : all[0];
     const s = seatFor(m);
     s.name.textContent = mine ? 'You' : m.name;
     s.name.title = m.name;
-    s.note.textContent = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : tools ? busy ? `${tools} working` : `with ${tools}` : 'no AI yet';
+    s.note.textContent = peer?.failed ? 'call can’t connect' : peer && !inCall ? 'connecting' : tools ? busy ? `${busy.ai === 'AI' ? 'AI' : busy.ai} working` : `with ${tools}` : 'no AI yet';
+    s.note.title = all.length > 1 ? `Uses ${all.join(', ')}` : '';
     s.el.className = `seat${mine || here[m.id] ? '' : ' away'}${inCall ? ' incall' : ''}${showing ? ' onvideo' : ''}${busy ? ' busy' : ''}`;
     s.el.style.gridColumn = SPOTS[i];
     if (!v) s.lamp.replaceChildren(); else if (s.lamp.firstChild !== v) { s.lamp.replaceChildren(v); v.play().catch(() => {}); }
@@ -482,7 +485,7 @@ function paint() {
   $('goal').textContent = state.goal;
   $('goal').title = state.goal;
   $('bring').hidden = false;
-  $('bring').textContent = person(me.me)?.ai?.tools.length ? 'Your AI' : 'Bring your AI';
+  $('bring').textContent = person(me.me)?.ai?.tools.length ? 'Your AIs' : 'Bring your AI';
   paintPeople(); paintBar(); paintFire(); paintTasks(); paintFiles(); paintFeed(); paintStage();
   if ($('dlg').open) paintConnect?.();
 }
