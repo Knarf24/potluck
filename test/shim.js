@@ -43,11 +43,30 @@ function run(port, args) {
 
 export function restShim(redisPort) {
   const s = createServer(async (req, res) => {
+    const channel = /^\/subscribe\/(.+)$/.exec(req.url)?.[1];
+    if (channel) {
+      s.commands++;
+      const c = connect(redisPort, '127.0.0.1');
+      let buf = Buffer.alloc(0);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      c.on('error', () => res.end()).on('close', () => res.end());
+      c.on('data', (d) => {
+        buf = Buffer.concat([buf, d]);
+        for (let r; buf.length && (r = parse(buf));) { buf = buf.subarray(r[1]); res.write(`data: ${r[0].join(',')}\n\n`); }
+      });
+      c.write(`*2\r\n$9\r\nSUBSCRIBE\r\n$${channel.length}\r\n${channel}\r\n`);
+      res.on('close', () => c.destroy());
+      s.streams.add(c);
+      return;
+    }
+    s.commands++;
     let raw = '';
     for await (const c of req.setEncoding('utf8')) raw += c;
     const out = await run(redisPort, JSON.parse(raw));
     res.writeHead(out instanceof Error ? 400 : 200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(out instanceof Error ? { error: out.message } : { result: out }));
   });
+  s.commands = 0;
+  s.streams = new Set();
   return new Promise((ok) => s.listen(0, () => ok(s)));
 }

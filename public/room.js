@@ -20,6 +20,9 @@ async function post(path, body, token) {
 }
 const raw = (action, more = {}) => post('/api/room', { room, me: me.me, action, ...more }, me.token);
 
+// A last word while the page closes.
+const tell = (action, more) => fetch('/api/room', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: `Bearer ${me.token}` }, body: JSON.stringify({ room, me: me.me, action, ...more }) }).catch(() => {});
+
 // Do something, show any problem, then show the new state right away.
 async function act(action, more) {
   try {
@@ -32,36 +35,97 @@ async function act(action, more) {
   }
 }
 
-let busy = null, again = false, lastBeat = 0, timer;
-function sync(beat = false) {
-  if (beat) lastBeat = 0;
+// Updates arrive over one connection that stays open (listen). sync asks once, right now:
+// after your own changes, and every few seconds when the open connection isn't working.
+const tabId = crypto.randomUUID();
+const IDLE = 10 * 60000;
+let busy = null, again = false, beat = false, timer;
+let lastActive = Date.now(), line = null, live = false, fails = 0, relisten;
+const idle = () => !call?.on && Date.now() - lastActive > IDLE;
+
+function apply(r) {
+  offline = false;
+  const people = r.here || r.who;
+  if (r.here) here = r.here;
+  if (r.near) near = r.near;
+  if (r.who) {
+    if (r.here1) here[r.who] = r.here1; else delete here[r.who];
+    near = near.filter((id) => id !== r.who);
+    if (r.near1) near.push(r.who);
+  }
+  if (r.state && !(state?.rev >= r.state.rev)) { if (state) lastActive = Date.now(); state = r.state; paint(); }
+  else if (state && (people || $('bar').dataset.off)) { paintPeople(); paintBar(); }
+  for (const s of r.signals || []) call.receive(s.from, s.data);
+}
+
+function sync(announce = false) {
+  if (announce) beat = true;
   if (busy) { again = true; return busy; }
   busy = (async () => {
-    const due = Date.now() - lastBeat > (call?.on ? 5000 : 20000);
+    const say = beat;
+    beat = false;
     try {
-      const r = await raw('sync', { rev: state?.rev ?? 0, beat: due, inCall: call?.on });
-      if (due) lastBeat = Date.now();
-      offline = false;
-      if (r.here) here = r.here;
-      if (r.near) near = r.near;
-      if (r.state) { state = r.state; paint(); } else if (r.here) { paintPeople(); paintBar(); }
-      for (const s of r.signals || []) call.receive(s.from, s.data);
-      if ($('bar').dataset.off) paintBar();
+      apply(await raw('sync', { rev: state?.rev ?? 0, beat: say, inCall: call?.on, tab: tabId }));
     } catch (e) {
-      if (e.status === 401 || e.status === 404) { stopped = true; clearTimeout(timer); return gate(e.status === 404 ? e.message : null); }
+      if (e.status === 401 || e.status === 404) { stopped = true; line?.abort(); return gate(e.status === 404 ? e.message : null); }
+      beat ||= say;
       offline = true;
-      paintBar();
+      if (state) paintBar();
     }
   })().finally(() => {
     busy = null;
-    if (stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(sync, again ? 0 : document.hidden && !call?.on ? 15000 : call?.on ? 1000 : 1500);
-    again = false;
+    if (stopped) return;
+    if (again) { again = false; return void sync(); }
+    if (!live) timer = setTimeout(sync, idle() ? 30000 : 3000);
   });
   return busy;
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !stopped) sync(); });
+
+async function listen() {
+  clearTimeout(relisten);
+  if (line || stopped || !me || idle()) return;
+  const mine = line = new AbortController();
+  let watch;
+  const alive = () => { clearTimeout(watch); watch = setTimeout(() => mine.abort(), 50000); };
+  alive();
+  try {
+    const res = await fetch('/api/room', {
+      method: 'POST', signal: mine.signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${me.token}` },
+      body: JSON.stringify({ room, me: me.me, action: 'listen', rev: state?.rev ?? 0, inCall: call.on, tab: tabId }),
+    });
+    if (!res.ok) throw new Error(`listen ${res.status}`);
+    const reader = res.body.getReader(), text = new TextDecoder();
+    let rest = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      alive();
+      const parts = (rest + text.decode(value, { stream: true })).split('\n');
+      rest = parts.pop();
+      for (const p of parts) if (p) { live = true; fails = 0; clearTimeout(timer); apply(JSON.parse(p)); }
+    }
+  } catch { /* sync takes over until the next try */ }
+  clearTimeout(watch);
+  const worked = live;
+  line = null; live = false;
+  if (stopped) return;
+  if (idle()) return void sync();
+  if (!worked) { fails++; sync(); }
+  relisten = setTimeout(listen, worked ? 0 : Math.min(60000, 1000 * 2 ** fails));
+}
+
+// After 10 quiet minutes the connection closes, and any sign of life opens it again.
+function active() {
+  const was = idle();
+  lastActive = Date.now();
+  if (was && !line) listen();
+}
+for (const e of ['pointerdown', 'keydown', 'focus']) addEventListener(e, active, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) active(); });
+setInterval(() => { if (idle()) line?.abort(); else if (!line && !live && !fails) listen(); }, 30000);
+addEventListener('online', () => { fails = 0; if (me && !stopped) { sync(); listen(); } });
+addEventListener('pagehide', () => { if (me && !stopped) tell('leave', { tab: tabId }); });
 
 // ---- names
 
@@ -416,8 +480,7 @@ $('sound').onclick = openSound;
 $('mic').onclick = () => call.toggleMute();
 $('cam').onclick = () => call.toggleCamera().catch(() => toast('Your browser could not open the camera.'));
 addEventListener('pagehide', () => {
-  if (!call.on || !me) return;
-  fetch('/api/room', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: `Bearer ${me.token}` }, body: JSON.stringify({ room, me: me.me, action: 'signal', to: '*', data: { type: 'bye' } }) });
+  if (call.on && me) tell('signal', { to: '*', data: { type: 'bye' } });
 });
 
 // ---- buttons
@@ -535,7 +598,7 @@ function enter() {
   $('gate').hidden = true;
   $('room').hidden = false;
   stopped = false; state = null; call.me = me.me;
-  sync(true);
+  listen();
 }
 
 try { me = JSON.parse(localStorage.getItem(slot)); } catch { /* ask for a name instead */ }

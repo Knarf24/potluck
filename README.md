@@ -28,6 +28,10 @@ The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, 
 - The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.
 - Two devices in one room hear each other, and no filter fixes that. If two callers share an internet connection, one of them is asked whether they are in the same room and can silence that device with one click. The server compares a hash that is kept for 45 seconds, not the address itself.
 
+## How updates arrive
+
+Each open room keeps one connection to the server. The server listens to Redis once per room and passes changes on, so a quiet room makes no Redis requests at all between reconnects (about every 4 minutes). If the connection can't open, the page checks every 3 seconds instead. After 10 minutes without any activity the page disconnects, and checks every 30 seconds until someone comes back.
+
 ## Limits
 
 - 6 people, 100 text files, 200 KB per file. A room nobody opens for 30 days is deleted.
