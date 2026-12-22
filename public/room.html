@@ -5,34 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Potluck room</title>
+<meta name="theme-color" content="#141a4a">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<div class="gate cloth" id="gate" hidden></div>
+<body class="camp">
+<img class="scene" src="/night.svg" alt="">
+<div class="gate" id="gate" hidden></div>
 
 <div class="room" id="room" hidden>
-  <header class="top cloth">
+  <header class="top">
     <div class="sign"><h1 id="pname"></h1><p id="goal"></p></div>
-    <div class="dishes" id="people"></div>
     <div class="acts">
-      <button class="btn main" id="call">Start a call</button>
-      <button class="btn" id="mic" hidden>Mute</button>
-      <button class="btn" id="cam" hidden>Camera on</button>
-      <button class="btn" id="sound" hidden>Sound</button>
-      <button class="btn" id="bring">Bring your AI</button>
-      <button class="btn" id="invite">Invite</button>
+      <button class="lantern" id="call">Start a call</button>
+      <button class="lantern" id="mic" hidden>Mute</button>
+      <button class="lantern" id="cam" hidden>Camera on</button>
+      <button class="lantern" id="sound" hidden>Sound</button>
+      <button class="lantern" id="bring">Bring your AI</button>
+      <button class="lantern" id="invite">Invite</button>
     </div>
   </header>
   <div class="bar" id="bar" role="status" hidden></div>
   <div class="desk" id="desk" data-tab="page">
     <aside class="pane left">
-      <section class="block">
+      <section class="wood">
         <h2>Tasks</h2>
         <ul id="tasks"></ul>
-        <form class="addrow" id="addtask"><input class="field" aria-label="New task" placeholder="Add a task" maxlength="200" required><button class="btn small">Add</button></form>
+        <form class="addrow" id="addtask"><input class="field" aria-label="New task" placeholder="Add a task" maxlength="200" required><button class="btn small">Add a log</button></form>
       </section>
-      <section class="block">
+      <section class="tent">
         <h2>Files</h2>
         <ul id="files"></ul>
         <div class="addrow">
@@ -44,6 +45,7 @@
       </section>
     </aside>
     <main class="pane mid">
+      <div class="sheet">
       <div class="stagebar">
         <span class="title" id="stagetitle"></span>
         <button class="btn small" id="undo">Undo last change</button>
@@ -55,9 +57,11 @@
       <div class="start" id="start" hidden></div>
       <iframe id="frame" title="Live page" sandbox="allow-scripts allow-forms" hidden></iframe>
       <textarea id="code" aria-label="File content" spellcheck="false" hidden></textarea>
+      </div>
+      <div class="circle" id="people"></div>
     </main>
     <aside class="pane right">
-      <div class="stagebar"><h2>Talk</h2></div>
+      <h2>Talk</h2>
       <div id="feed" role="log" tabindex="0" aria-label="Messages and changes"></div>
       <form id="sayform"><textarea class="field" aria-label="Message" placeholder="Write a message" maxlength="4000" required></textarea><button class="btn">Send</button></form>
     </aside>
