@@ -22,6 +22,7 @@
       <button class="lantern" id="cam" hidden>Camera on</button>
       <button class="lantern" id="sound" hidden>Sound</button>
       <button class="lantern" id="bring">Bring your AI</button>
+      <button class="lantern" id="publish">Publish</button>
       <button class="lantern" id="invite">Invite</button>
     </div>
   </header>
@@ -40,7 +41,8 @@
           <button class="btn small" id="newfile">New file</button>
           <button class="btn small" id="upload">Upload</button>
           <button class="btn small" id="zip">Download</button>
-          <input type="file" id="picker" multiple hidden>
+          <button class="btn small" id="github">Send to GitHub</button>
+          <input type="file" id="picker" multiple hidden accept="image/*,audio/*,video/mp4,video/webm,text/*,.js,.mjs,.json,.md,.svg,.csv">
         </div>
       </section>
     </aside>
@@ -56,6 +58,7 @@
       <div class="bar" id="clash" role="alert" hidden></div>
       <div class="start" id="start" hidden></div>
       <iframe id="frame" title="Live page" sandbox="allow-scripts allow-forms" hidden></iframe>
+      <div id="media" class="media" hidden></div>
       <textarea id="code" aria-label="File content" spellcheck="false" hidden></textarea>
       </div>
       <div class="circle" id="people"></div>

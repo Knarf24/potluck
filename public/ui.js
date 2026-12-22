@@ -42,7 +42,7 @@ export function zip(files) {
   const enc = new TextEncoder(), body = [], index = [];
   let at = 0, indexSize = 0;
   for (const [path, content] of files) {
-    const name = enc.encode(path), data = enc.encode(content), sum = crc(data);
+    const name = enc.encode(path), data = typeof content === 'string' ? enc.encode(content) : content, sum = crc(data);
     const head = (central) => {
       const v = new DataView(new ArrayBuffer(central ? 46 : 30));
       let o = 0;

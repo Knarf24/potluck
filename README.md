@@ -23,6 +23,18 @@ The AI gets seven tools: `get_project`, `read_file`, `write_file`, `edit_file`, 
 - The private AI address contains the key, so treat it like a password.
 - An AI reads what everyone in the room writes. The server tells it to treat other people's text as information, not as orders, but no such rule is perfect. Share a room only with people you trust.
 
+## Public pages
+
+Publish copies the project's files to a public link that anyone can open. It changes only when someone publishes again, and stays up for 90 days after that. Messages, tasks and names are not part of it.
+
+- Public pages run cut off from the rest of the site (`Content-Security-Policy: sandbox`, without `allow-same-origin`), so they can't read anyone's room keys. They also have no lasting `localStorage`.
+- A bar outside the page says it was made by visitors and has a Report button. After reports from 3 different networks, visitors see a warning first. After 10, the page is taken down and that room can't publish again.
+- To take a page down yourself, delete the key `pub:<the code in the link>` in the Redis console.
+
+## Send to GitHub
+
+Anyone in the room can send the project to their own GitHub. Their browser talks to GitHub directly, with a token they make for it. The token is never sent to Potluck and is forgotten when the tab closes. Sending again adds a new commit. It deletes only files that Potluck sent earlier and that are gone from the project.
+
 ## Sound on calls
 
 - The browser removes echo. [RNNoise](https://github.com/xiph/rnnoise) then removes background noise on your own device, before your voice is sent.
@@ -34,8 +46,8 @@ Each open room keeps one connection to the server. The server listens to Redis o
 
 ## Limits
 
-- 6 people, 100 text files, 200 KB per file. A room nobody opens for 30 days is deleted.
-- The live page is for plain HTML, CSS and JavaScript. Other files can be written and downloaded, but not run.
+- 6 people and 100 files. A text file can be 200 KB. A picture, sound or video can be 4 MB, and a room holds 40 MB of them. A room nobody opens for 30 days is deleted.
+- The live page is for plain HTML, CSS and JavaScript. Pages, scripts and styles can use pictures, sounds and data files by their name. Other files can be written and downloaded, but not run.
 - Calls connect browsers directly. Some strict school or office networks block that, and there is no relay server yet.
 - ChatGPT's support for custom tools depends on the plan.
 
@@ -50,4 +62,6 @@ Open http://localhost:3000. Rooms are kept in memory and disappear when you stop
 
 ## Put it online
 
-Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs.
+Import the repository in Vercel, then add an Upstash Redis database to the project from Vercel's Storage tab. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the only settings Potluck needs to start.
+
+For pictures and sounds, also create a public Blob store in the Storage tab and connect it to the project. Potluck stops accepting uploads before the free plan's monthly limits. Once a day it deletes the files of rooms that are gone.
